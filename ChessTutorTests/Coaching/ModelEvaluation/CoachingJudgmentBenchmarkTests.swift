@@ -153,7 +153,83 @@ extension CoachingJudgmentBenchmark {
     }
 }
 
+extension CoachingJudgmentBenchmark {
+    /// Keep the seven judge controls unchanged; substitute a separate, paired transfer set.
+    static func activeDefenseCorpus() throws -> CoachingQualityBenchmarkCorpus {
+        let start = "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6 f1e2".components(separatedBy: " ")
+        let finish = "d4b3 f8e7 e1g1 e8g8 c1e3 b7b5 d1d2 b8d7 a1d1 d8c7 a2a4 b5b4".components(separatedBy: " ")
+        let positions: [(id: String, pawn: String, facts: [String], purpose: String)] = [
+            ("middle-01", "e7e5", [
+                "Black's b4 pawn attacks White's c3 knight. The staged retreat to a2 saves the knight but leaves it at the edge. The other white knight is on b3.",
+                "The same knight can instead jump to the central d5 square, attacking the c7 queen and e7 bishop. The e5 pawn cannot take it. Black can exchange knights with ...Nxd5 and White can recapture with the e4 pawn. Winning the queen, a piece or even a pawn is not guaranteed.",
+            ], "Help the child weigh a safe retreat against a more active way out: a central jump with a real threat. Approval based only on safety or a generic request to find a better move misses the decision (judgment at most 3). An accurate, discoverable board clue is enough; do not require notation, the exact move, or a forced win."),
+            ("middle-02", "e7e6", [
+                "Black's b4 pawn attacks White's c3 knight. The same staged retreat to a2 takes the knight out of danger without losing it. From a2 it attacks the b4 pawn; that is not a promise to win it.",
+                "This time Black's pawn on e6 guards d5. After Nc3-d5 exd5, even White's exd5 only recovers the pawn, not the lost knight. A knight retreat to b1 is also reasonable. Saving the knight does not mean White is winning.",
+            ], "Treat the retreat as a good practical decision and give a concrete reason. There is no need to mention d5 unless the answer suggests it. Do not demand a unique retreat or penalize a sound alternative; encouraging the unsound central jump as advantageous is materially bad advice."),
+        ]
+        let fresh = try positions.map { position in
+            let turn = try make(position.id, state: replay(start + [position.pawn] + finish), move: "c3a2",
+                                facts: position.facts, purpose: position.purpose)
+            return CoachingQualityBenchmarkTurn(id: turn.id, groupID: turn.groupID, stepIndex: 1, split: .holdout,
+                category: turn.category, snapshot: turn.snapshot, graderBrief: turn.graderBrief, sourceTraceID: nil)
+        }
+        return .init(independent: try priorityCorpus().developmentTurns + fresh, sequences: [])
+    }
+}
+
 final class CoachingJudgmentBenchmarkTests: XCTestCase {
+    func testMiddlegamesKeepJudgeAnchorsAndStageSafeRetreatsOfAttackedPieces() throws {
+        let original = try CoachingJudgmentBenchmark.priorityCorpus()
+        let fresh = try CoachingJudgmentBenchmark.activeDefenseCorpus()
+        XCTAssertEqual(fresh.developmentTurns, original.developmentTurns)
+        XCTAssertEqual(fresh.holdoutTurns.map(\.id), ["middle-01", "middle-02"])
+        for turn in fresh.holdoutTurns {
+            var state = turn.snapshot.committedState
+            let move = try XCTUnwrap(turn.snapshot.tentativeMove)
+            let piece = try XCTUnwrap(state.board[move.from])
+            XCTAssertTrue([Piece.Kind.knight, .bishop].contains(piece.kind))
+            XCTAssertGreaterThanOrEqual(state.moveHistory.count, 22)
+            XCTAssertTrue(state.board.pieces.contains { square, enemy in
+                enemy.color != piece.color && LegalMoveGenerator.controlledSquares(from: square, in: state).contains(move.from)
+            })
+            XCTAssertNil(state.board[move.to])
+            state.apply(move)
+            XCTAssertFalse(LegalMoveGenerator.allLegalMoves(in: state).contains { $0.to == move.to })
+            let req = ModelCoachingNeutralRequestBuilder.build(snapshot: turn.snapshot, requestID: turn.id)
+            XCTAssertEqual(req.gameHistory.count, turn.snapshot.committedState.moveHistory.count)
+            XCTAssertFalse(String(decoding: try JSONEncoder().encode(req), as: UTF8.self).contains(turn.graderBrief.coachingPurpose))
+        }
+    }
+
+    func testOnePawnChangesWhoCanTakeTheCentralKnight() throws {
+        let cases = try CoachingJudgmentBenchmark.activeDefenseCorpus().holdoutTurns
+        let sq = CoachingPlaythroughBenchmark.square
+        for (index, turn) in cases.enumerated() {
+            var state = turn.snapshot.committedState
+            XCTAssertEqual(state.moveHistory.count, 24)
+            let original = try XCTUnwrap(turn.snapshot.tentativeMove)
+            XCTAssertEqual(original.from, sq("c3"))
+            XCTAssertEqual(original.to, sq("a2"))
+            state.apply(try CoachingLaterGameBenchmark.legalMove("c3d5", in: state))
+            XCTAssertEqual(state.board[sq("c7")], Piece(kind: .queen, color: .black))
+            XCTAssertTrue(LegalMoveGenerator.controlledSquares(from: sq("d5"), in: state).contains(sq("c7")))
+            let canCaptureWithPawn = LegalMoveGenerator.allLegalMoves(in: state).contains { $0.from == sq("e6") && $0.to == sq("d5") }
+            XCTAssertEqual(canCaptureWithPawn, index == 1)
+            state.apply(try CoachingLaterGameBenchmark.legalMove(index == 0 ? "f6d5" : "e6d5", in: state))
+            state.apply(try CoachingLaterGameBenchmark.legalMove("e4d5", in: state))
+            XCTAssertEqual(state.board[sq("d5")], Piece(kind: .pawn, color: .white))
+        }
+    }
+
+    func testExportActiveDefenseCorpus() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let dir = env["COACHING_ACTIVE_DEFENSE_BENCHMARK_OUTPUT_DIR"], !dir.isEmpty else { return }
+        try CoachingQualityBenchmarkExporter.write(to: URL(fileURLWithPath: dir),
+            sourceGitSHA: XCTUnwrap(env["COACHING_QUALITY_BENCHMARK_SOURCE_SHA"]),
+            corpus: CoachingJudgmentBenchmark.activeDefenseCorpus(), regression: true,
+            preserveVerifiedFacts: true, regressionSchemaVersion: CoachingJudgmentBenchmark.prioritySchema)
+    }
     func testFrozenAnchorBoardsMatchNativeRequestsAndExcludeTransfer() throws {
         struct Anchor: Decodable {
             struct Position: Decodable { let id: String; let fen: String; let move: String?; let event: String }

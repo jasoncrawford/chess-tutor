@@ -94,6 +94,11 @@
             isEnabled = "YES">
          </EnvironmentVariable>
          <EnvironmentVariable
+            key = "COACHING_ACTIVE_DEFENSE_BENCHMARK_OUTPUT_DIR"
+            value = "$(COACHING_ACTIVE_DEFENSE_BENCHMARK_OUTPUT_DIR)"
+            isEnabled = "YES">
+         </EnvironmentVariable>
+         <EnvironmentVariable
             key = "COACHING_CHESS_NATIVE_BROAD_PREVIEW_DIR"
             value = "$(COACHING_CHESS_NATIVE_BROAD_PREVIEW_DIR)"
             isEnabled = "YES">
