@@ -9,6 +9,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
+from Tools.CoachingEval.benchmark.budget import BudgetedClient, BudgetExceeded
 from Tools.CoachingEval.benchmark.configuration import (
     load_candidate,
     load_judge,
@@ -51,6 +52,10 @@ def main(argv=None):
             {"status": "failed", "category": error.category, "message": str(error)},
             sys.stderr,
         )
+        return 1
+    except BudgetExceeded:
+        _print_json({"status": "failed", "category": "budgetStopped",
+                     "message": "The next call would exceed the cumulative cap."}, sys.stderr)
         return 1
     except QualificationFailed as error:
         _print_json(
@@ -158,6 +163,10 @@ def _qualify(arguments):
     judge = load_judge(Path(arguments.judge), repository_root)
     prices = load_prices(Path(arguments.pricing))
     client = OpenAIResponsesClient(api_key=api_key)
+    if bool(arguments.journal) != bool(arguments.max_cost):
+        raise ValueError("Supply --journal and --max-cost together for bounded qualification")
+    if arguments.journal:
+        client = BudgetedClient(client, prices, Path(arguments.journal), arguments.max_cost)
     qualification = JudgeQualification.ensure(
         judge,
         client,
@@ -250,6 +259,8 @@ def _parser():
     qualify.add_argument("--judge", required=True)
     qualify.add_argument("--pricing", required=True)
     qualify.add_argument("--artifact-root", required=True)
+    qualify.add_argument("--journal", help="Reuse the experiment's cumulative spending ledger")
+    qualify.add_argument("--max-cost", help="Conservative total USD limit, including prior reservations")
     qualify.add_argument("--api-key-env", default="OPENAI_API_KEY")
 
     report = commands.add_parser("report")

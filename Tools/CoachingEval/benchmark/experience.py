@@ -9,7 +9,7 @@ from pathlib import Path
 
 from Tools.CoachingEval.benchmark.budget import BudgetedClient, BudgetExceeded
 from Tools.CoachingEval.benchmark.configuration import load_candidate, load_judge, load_prices
-from Tools.CoachingEval.benchmark.corpus import load_corpus
+from Tools.CoachingEval.benchmark.corpus import PRIORITY_SCHEMA, load_corpus
 from Tools.CoachingEval.benchmark.grader import grade_run
 from Tools.CoachingEval.benchmark.experience_metrics import ExperienceMetrics
 from Tools.CoachingEval.benchmark.judgment_metrics import JudgmentMetrics
@@ -26,7 +26,8 @@ from Tools.CoachingEval.openai_responses import OpenAIResponsesClient
 class ExperienceEvaluation:
     @classmethod
     def run(cls, *, repository_root, corpus_path, candidate_paths, controls_path,
-            output, client, qualification_path, journal, max_cost="10", sensitivity_path=None, engine_evidence_path=None):
+            output, client, qualification_path, journal, max_cost="10", sensitivity_path=None, engine_evidence_path=None,
+            include_priority_transfer=False):
         root, output = Path(repository_root), Path(output)
         if output.exists():
             raise FileExistsError("Refusing to overwrite or replay an experience evaluation")
@@ -37,7 +38,12 @@ class ExperienceEvaluation:
         if not candidates:
             raise ValueError("At least one candidate is required")
         EngineContext.validate_assignment(candidates, engine_context)
-        judge = load_judge(config / "configs/judge-v4.json", root)
+        priority = corpus.manifest_schema == PRIORITY_SCHEMA
+        if include_priority_transfer and not priority:
+            raise ValueError("Reserved priority transfer games require the priority corpus")
+        if priority and Path(controls_path).read_bytes() != (config / "judge-priority-v1.json").read_bytes():
+            raise ValueError("Priority runs require the frozen priority sensitivity controls")
+        judge = load_judge(config / ("configs/judge-v5.json" if priority else "configs/judge-v4.json"), root)
         prices = load_prices(config / "pricing-v2.json")
         JudgeQualification.load_compatible(qualification_path, judge, datetime.now(timezone.utc))
         bindings = dict(controlsSHA256=hashlib.sha256(Path(controls_path).read_bytes()).hexdigest(),
@@ -46,10 +52,7 @@ class ExperienceEvaluation:
         sensitivity = None
         if sensitivity_path:
             sensitivity = json.loads(Path(sensitivity_path).read_text())
-            if (sensitivity.get("passed") is not True or sensitivity.get("repetitions") != 3
-                    or any(sensitivity.get(k) != v for k, v in bindings.items())
-                    or not sensitivity.get("rows") or not all(r.get("passed") is True for r in sensitivity["rows"])):
-                raise ValueError("Sensitivity evidence is failed or incompatible")
+            JudgeSensitivity.verify(sensitivity, controls_path, bindings, corpus)
         meter = BudgetedClient(client, prices, journal, max_cost)
         result = dict(schemaVersion="coaching-experience-evaluation.v1", status="running",
                       createdAt=datetime.now(timezone.utc).isoformat(),
@@ -57,7 +60,7 @@ class ExperienceEvaluation:
                       sourceGitSHA=corpus.source_git_sha, bindings=bindings,
                       candidates={c.identifier: c.sha256 for c in candidates},
                       pricingSHA256=prices.sha256, qualification=str(qualification_path),
-                      repetitions=3, includeHoldout=False, maxConservativeCostUSD=str(meter.limit),
+                      repetitions=3, includeHoldout=include_priority_transfer, maxConservativeCostUSD=str(meter.limit),
                       budgetJournal=str(Path(journal).resolve()), startingCostUSD=str(meter.spent))
         output.mkdir(parents=True)
         try:
@@ -70,6 +73,7 @@ class ExperienceEvaluation:
                 result["status"] = "judgeSensitivityFailed"
                 return result
             run_candidates(corpus=corpus, configurations=candidates, mode="regression",
+                           include_holdout=include_priority_transfer,
                            destination=output / "candidates", provider_factory=lambda _: meter,
                            price_table=prices, stop_on_provider_failure=True, engine_context=engine_context)
             grade_run(run_root=output / "candidates", corpus=corpus, judge_configuration=judge,
@@ -135,8 +139,9 @@ class ExperienceEvaluation:
                     grades.append(dict(cellID=key[len("absolute|"):], disposition="judged",
                                        **validate_absolute(cell["output"])))
         expected = [dict(cellID=f"{c.identifier}|{turn.identifier}|r{rep}",
-                         configurationID=c.identifier, caseID=turn.identifier)
-                    for c in candidates for rep in range(1, 4) for turn in corpus.select()]
+                         configurationID=c.identifier, caseID=turn.identifier, split=turn.split)
+                    for c in candidates for rep in range(1, 4)
+                    for turn in corpus.select(include_holdout=result.get("includeHoldout", False))]
         result["judgmentMetrics"] = JudgmentMetrics.summarize(
             rows, grades, expected_cells=expected, unknown_cells=unknown)
         result["experienceMetrics"] = ExperienceMetrics.summarize(rows, {
@@ -150,6 +155,8 @@ def main(argv=None):
     parser.add_argument("--candidate", required=True, action="append", type=Path)
     parser.add_argument("--sensitivity", type=Path)
     parser.add_argument("--engine-evidence", type=Path)
+    parser.add_argument("--include-priority-transfer", action="store_true",
+                        help="Explicitly unseal the two reserved games after freezing candidates")
     parser.add_argument("--max-cost", default="10")
     args = parser.parse_args(argv)
     key = os.environ.get("OPENAI_API_KEY")
@@ -160,7 +167,7 @@ def main(argv=None):
         candidate_paths=args.candidate, controls_path=args.controls, output=args.output,
         qualification_path=args.qualification, journal=args.journal, max_cost=args.max_cost,
         sensitivity_path=args.sensitivity, engine_evidence_path=args.engine_evidence,
-        client=OpenAIResponsesClient(api_key=key))
+        client=OpenAIResponsesClient(api_key=key), include_priority_transfer=args.include_priority_transfer)
     print(json.dumps(result, sort_keys=True))
     return 0 if result["status"] == "completed" else 1
 

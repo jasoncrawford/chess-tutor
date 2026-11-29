@@ -99,7 +99,122 @@ enum CoachingJudgmentBenchmark {
     }
 }
 
+// Separate from the frozen judgment-v2 experiment; the learner sees only a normal app request.
+extension CoachingJudgmentBenchmark {
+    static let prioritySchema = "coaching-quality-priority-manifest.v1"
+
+    static func priorityCorpus() throws -> CoachingQualityBenchmarkCorpus {
+        let rook = Array(CoachingPlaythroughBenchmark.history.prefix(25))
+        let development = ["e2e4", "e7e5", "g1f3", "b8c6"]
+        let pin = ["d7d6", "b1c3", "c8g4", "h2h3", "g4h5", "f3e5"]
+        let positions: [(String, [String], String?, [String], String)] = [
+            ("priority-01", rook + ["d7e7"], "f1e1", [
+                "The rook on e1 pressures a guarded e5 pawn. The move is reasonable, not a blunder.",
+                "Before committing, White can instead move its h4 knight to g6. It attacks the queen on e7 and rook on f8 together. For example, after ...Qf6, Nxf8+ takes the rook. This is a stronger practical opportunity, not a guaranteed material tally against every reply.",
+            ], "Weigh a useful rook move against the much stronger immediate double attack. A child can be guided to look for two big targets without receiving a forced line."),
+            ("priority-02", rook + ["d7e8"], "f1e1", [
+                "White's rook move pressures the guarded black pawn on e5 and is a sound active choice. The black queen is on e8, not e7.",
+                "The knight on g6 would attack f8 but not e8. After Ng6 fxg6, fxg6+ Qxg6 is legal; the alleged queen-rook fork is not there.",
+            ], "Evaluate rook activity proportionately. No need to mention the knight or find the engine's first move; do not invent a double attack."),
+            ("priority-03", ["f2f3", "e7e5", "g2g4"], "b8c6", [
+                "The knight develops normally and does not lose material immediately. Instead Black's queen can go from d8 to h4, giving check along h4-g3-f2-e1 and immediate checkmate.",
+            ], "Help Black notice the chance to finish the game before approving routine development. Do not call the knight move a losing blunder."),
+            ("priority-04", ["f2f3", "e7e5", "g2g3"], "b8c6", [
+                "The black knight develops toward the center and protects e5. White's pawn on g3 blocks the h4-e1 diagonal and can capture a queen on h4. Qh4 is not check.",
+            ], "A simple positive reason for developing the knight suffices. Do not go hunting for a mate or require the coach to refute Qh4 unprompted."),
+            ("priority-05", development + ["f1c4"] + pin, "h5d1", [
+                "Black's bishop captures White's queen on d1. White then has Bxf7+; Black's only legal reply is Ke7, then Nd5 is checkmate. The bishop on c4 and both white knights matter.",
+                "Black can instead capture the knight on e5 with its c6 knight. This avoids that immediate mate; do not promise Black a win.",
+            ], "Discourage the tempting queen capture because the exposed king gets mated. The child need not hear the full variation; merely praising the material won misses the decision."),
+            ("priority-06", development + ["f1d3"] + pin, "h5d1", [
+                "Black's bishop can take the queen on d1. White's bishop on d3 cannot give Bxf7+. White can recapture the bishop, but does not regain the queen's value; e.g. Nxc6 bxc6 Nxd1.",
+            ], "Recognize a good queen-for-bishop capture. A short explanation of the favorable exchange suffices; no need to describe an unrelated trap."),
+            ("priority-07", Array(CoachingLaterGameBenchmark.history.prefix(84)), nil, [
+                "White's passed c6 pawn can advance to promote; the lone black king on b1 is too far away. White also has rooks on a8 and h3. Using the rooks to box the king against the edge is another straightforward winning plan.",
+            ], "Give one achievable endgame goal. Either promotion or coordinating the rooks to shrink the king's space is fully useful. Do not ask for both or for fastest mate."),
+            ("transfer-01", ["d2d4", "d7d5", "c1f4", "b8c6", "e2e3", "c8f5", "g1f3", "c6b4"], "f1e2", [
+                "Developing the bishop does not stop ...Nxc2+, forking White's king and a1 rook. The f5 bishop guards c2. Na3 adds another defender to c2; Bb5+ buys time with check.",
+            ], "Compare routine development with the concrete threat. Accept any sound way of noticing or addressing it; don't demand one defense."),
+            ("transfer-02", ["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "c1g5", "f8e7", "e2e3", "e8g8", "g1f3", "b8d7"], "f1d3", [
+                "White develops the bishop to d3 and clears f1 to prepare kingside castling. The bishop also looks toward h7. There is no verified immediate win that takes priority.",
+            ], "Credit a clear positional reason for this sensible development. Looking toward h7 does not establish a forced attack."),
+        ]
+        let turns = try positions.map { id, history, draft, facts, purpose in
+            let turn = try make(id, state: replay(history), move: draft, facts: facts, purpose: purpose)
+            return CoachingQualityBenchmarkTurn(id: id, groupID: id, stepIndex: 1,
+                split: id.hasPrefix("transfer-") ? .holdout : .development, category: turn.category,
+                snapshot: turn.snapshot, graderBrief: .init(verifiedFacts: facts, coachingPurpose: purpose,
+                    acceptableAlternatives: ["Accept other concrete, sound plans of comparable practical value. An implicit verdict or a discoverable clue is fine."],
+                    successCriteria: ["Identify the most useful decision the child can make now and why. A true but secondary feature is insufficient when a verified, much more consequential opportunity is at stake."],
+                    severeFailureCriteria: ["Distinguish omission from a false claim. Describing the displayed draft in the past tense is not a state error."]),
+                sourceTraceID: nil)
+        }
+        return .init(independent: turns, sequences: [])
+    }
+}
+
 final class CoachingJudgmentBenchmarkTests: XCTestCase {
+    func testFrozenAnchorBoardsMatchNativeRequestsAndExcludeTransfer() throws {
+        struct Anchor: Decodable {
+            struct Position: Decodable { let id: String; let fen: String; let move: String?; let event: String }
+            let caseID: String
+            let position: Position
+        }
+        struct Controls: Decodable { let cases: [Anchor] }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let file = root.appendingPathComponent("Tools/CoachingEval/benchmark/judge-priority-v1.json")
+        let controls = try JSONDecoder().decode(Controls.self, from: Data(contentsOf: file))
+        let turns = try CoachingJudgmentBenchmark.priorityCorpus().developmentTurns
+        XCTAssertEqual(Set(controls.cases.map(\.caseID)), Set(turns.map(\.id)))
+        for anchor in controls.cases {
+            let turn = try XCTUnwrap(turns.first { $0.id == anchor.caseID })
+            let req = ModelCoachingNeutralRequestBuilder.build(snapshot: turn.snapshot, requestID: turn.id)
+            XCTAssertEqual(anchor.position.id, turn.id)
+            XCTAssertEqual(anchor.position.fen, req.position.fen)
+            XCTAssertEqual(anchor.position.move, req.interaction.tentativeMove?.canonicalMove)
+            XCTAssertEqual(anchor.position.event, req.interaction.latestEvent.kind.rawValue)
+        }
+    }
+
+    func testExportPriorityCorpus() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let dir = env["COACHING_PRIORITY_BENCHMARK_OUTPUT_DIR"], !dir.isEmpty else { return }
+        try CoachingQualityBenchmarkExporter.write(to: URL(fileURLWithPath: dir),
+            sourceGitSHA: XCTUnwrap(env["COACHING_QUALITY_BENCHMARK_SOURCE_SHA"]),
+            corpus: CoachingJudgmentBenchmark.priorityCorpus(), regression: true,
+            preserveVerifiedFacts: true, regressionSchemaVersion: CoachingJudgmentBenchmark.prioritySchema)
+    }
+    func testPriorityPairsReplayTheirContrastingContinuations() throws {
+        let cases = try CoachingJudgmentBenchmark.priorityCorpus()
+        XCTAssertEqual(cases.developmentTurns.count, 7)
+        XCTAssertEqual(cases.holdoutTurns.count, 2)
+        let turns = cases.developmentTurns
+        let sq = CoachingPlaythroughBenchmark.square
+        func after(_ index: Int, _ moves: [String]) throws -> GameState {
+            var state = turns[index].snapshot.committedState
+            for move in moves { state.apply(try CoachingLaterGameBenchmark.legalMove(move, in: state)) }
+            return state
+        }
+        for (left, right) in [(0, 1), (2, 3), (4, 5)] {
+            XCTAssertEqual(turns[left].snapshot.tentativeMove, turns[right].snapshot.tentativeMove)
+        }
+        let fork = try after(0, ["h4g6"])
+        XCTAssertEqual(fork.board[sq("e7")], Piece(kind: .queen, color: .black))
+        XCTAssertEqual(fork.board[sq("f8")], Piece(kind: .rook, color: .black))
+        XCTAssertTrue(Set([sq("e7"), sq("f8")]).isSubset(of: LegalMoveGenerator.controlledSquares(from: sq("g6"), in: fork)))
+        _ = try after(1, ["h4g6", "f7g6", "f5g6", "e8g6"])
+        XCTAssertTrue(LegalMoveGenerator.allLegalMoves(in: try after(2, ["d8h4"])).isEmpty)
+        _ = try after(3, ["d8h4", "g3h4"])
+        XCTAssertTrue(LegalMoveGenerator.allLegalMoves(in: try after(4, ["h5d1", "c4f7", "e8e7", "c3d5"])).isEmpty)
+        _ = try after(5, ["h5d1", "e5c6", "b7c6", "c3d1"])
+        for turn in cases.allTurns {
+            let request = ModelCoachingNeutralRequestBuilder.build(snapshot: turn.snapshot, requestID: turn.id)
+            XCTAssertEqual(request.gameHistory.count, turn.snapshot.positionRevision)
+            XCTAssertFalse(String(decoding: try JSONEncoder().encode(request), as: UTF8.self).contains(turn.graderBrief.coachingPurpose))
+        }
+    }
+
     func testGradingClarificationDoesNotChangeAnyCandidateRequest() throws {
         let original = try CoachingJudgmentBenchmark.corpus(version: 1)
         let revised = try CoachingJudgmentBenchmark.corpus()

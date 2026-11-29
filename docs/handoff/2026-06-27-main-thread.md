@@ -1,5 +1,7 @@
 # Main Thread Handoff - 2026-06-27
 
+November 29: the separate **decision-priority benchmark** and stronger judge are ready for an unchanged-coach baseline. On the original rook board, the retained answer still scored 5/5 for accuracy but only 3/5 for judgment; on its counterfactual it scored 5/5 for both. The judge passed 39/39 targeted checks and its general qualification. Two transfer games remain unused. $2.35 total, judge only; no production or candidate changes. See [results and rerun instructions](../reports/2026-11-29-coaching-priority.md).
+
 November 26 judgment experiment complete: a frozen 12-case eval measured the
 unchanged coach first (30/36 useful), then prompt-only (35/36), then prompt plus
 Stockfish (34/36, including two failed deliveries). Total conservative accounting

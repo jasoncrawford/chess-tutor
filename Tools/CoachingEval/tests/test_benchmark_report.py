@@ -25,6 +25,21 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class BenchmarkReportTests(unittest.TestCase):
+    def test_explicit_priority_transfer_needs_all_nine_boards_and_cannot_promote(self):
+        records = [dict(cellID=f"coach|p{i}|r{rep}", configurationID="coach", caseID=f"p{i}", repetition=rep,
+                        split="development" if i < 7 else "holdout")
+                   for i in range(9) for rep in range(1, 4)]
+        manifest = dict(mode="regression", regressionSuite=True, includeHoldout=True,
+                        corpusManifestSchema="coaching-quality-priority-manifest.v1",
+                        evidence=dict(classification="priorityTransferCheck", trialEligible=False,
+                                      promotionEvidenceEligible=False))
+        issues = []
+        result = _run_evidence(manifest, records, {"coach": {}}, issues)
+        self.assertTrue(result["completeMatrix"])
+        self.assertFalse(result["promotionEvidenceEligible"])
+        self.assertEqual(issues, [])
+        self.assertFalse(_run_evidence(manifest, records[:-1], {"coach": {}}, [])["completeMatrix"])
+
     def test_judgment_report_requires_twelve_cases_and_all_three_repetitions(self):
         records = [dict(cellID=f"current|j{i}|r{rep}", configurationID="current",
                         caseID=f"j{i}", repetition=rep, split="development")

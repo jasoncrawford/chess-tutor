@@ -19,7 +19,7 @@ from Tools.CoachingEval.benchmark.configuration import (
     load_candidate,
     validate_candidate_usage,
 )
-from Tools.CoachingEval.benchmark.corpus import load_corpus
+from Tools.CoachingEval.benchmark.corpus import PRIORITY_SCHEMA, load_corpus
 from Tools.CoachingEval.benchmark.budget import BudgetExceeded
 from Tools.CoachingEval.benchmark.engine_context import EngineContext
 from Tools.CoachingEval.chess_native_response import (
@@ -67,8 +67,8 @@ def run_candidates(
         raise ValueError("Benchmark mode must be quick, comparison, or regression")
     if stop_on_provider_failure and mode != "regression":
         raise ValueError("Stopping on provider failure requires durable regression progress")
-    if corpus.is_regression and (mode != "regression" or include_holdout):
-        raise ValueError("Playthrough corpus requires development-only regression mode")
+    if corpus.is_regression and (mode != "regression" or (include_holdout and corpus.manifest_schema != PRIORITY_SCHEMA)):
+        raise ValueError("Regression corpus requires its supported regression mode and split")
     if mode == "comparison" and sum(
         configuration.baseline for configuration in configurations
     ) != 1:
@@ -526,7 +526,7 @@ def _manifest(
     if diagnostic_subset:
         evidence_classification = "diagnosticSubset"
     elif mode == "regression":
-        evidence_classification = "regressionDevelopment"
+        evidence_classification = "priorityTransferCheck" if include_holdout and corpus.manifest_schema == PRIORITY_SCHEMA else "regressionDevelopment"
     elif mode == "comparison" and include_holdout:
         evidence_classification = "holdoutComparison"
     elif mode == "comparison":
@@ -537,7 +537,7 @@ def _manifest(
         "schemaVersion": "coaching-quality-candidate-run.v1",
         "mode": mode,
         **({"regressionSuite": corpus.is_regression} if mode == "regression" else {}),
-        **({"corpusManifestSchema": json.loads(corpus.manifest_path.read_text())["schemaVersion"]}
+        **({"corpusManifestSchema": corpus.manifest_schema}
            if corpus.is_regression and corpus.manifest_path else {}),
         "diagnosticSubset": diagnostic_subset,
         "includeHoldout": include_holdout,

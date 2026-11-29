@@ -4,6 +4,18 @@ from Tools.CoachingEval.benchmark.judgment_metrics import JudgmentMetrics
 
 
 class JudgmentMetricsTests(unittest.TestCase):
+    def test_transfer_is_reported_separately_even_when_a_cell_was_never_attempted(self):
+        plan = [dict(cellID=f"a|{case}|r1", configurationID="a", caseID=case, split=split)
+                for case, split in [("d", "development"), ("t", "holdout")]]
+        rows = [dict(plan[0], mechanicalValidation={"valid": True})]
+        grades = [dict(cellID=rows[0]["cellID"], disposition="judged", scores={"coachingJudgment": 5},
+                       flags={"severeError": False})]
+        splits = JudgmentMetrics.summarize(rows, grades, expected_cells=plan)["a"]["bySplit"]
+        self.assertEqual(1, splits["development"]["usefulResponseRate"])
+        self.assertEqual(0, splits["holdout"]["usefulResponseRate"])
+        self.assertEqual(1, splits["holdout"]["notAttemptedCount"])
+        self.assertFalse(splits["holdout"]["complete"])
+
     def test_failures_and_missing_grades_cannot_inflate_useful_response_rate(self):
         rows = [dict(cellID=f"a|j1|r{i}", configurationID="a", caseID="j1",
                      mechanicalValidation={"valid": i != 3}) for i in range(1, 5)]

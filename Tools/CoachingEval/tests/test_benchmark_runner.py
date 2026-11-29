@@ -61,6 +61,26 @@ class FakeClient:
 
 
 class BenchmarkRunnerTests(unittest.TestCase):
+    def test_priority_transfer_never_runs_by_default_and_must_be_explicit(self):
+        path = self.root / "priority"
+        path.mkdir()
+        cases = [*self.corpus.raw_cases[:7], *self.corpus.raw_cases[32:34]]
+        cases_bytes = b"".join(json.dumps(row, sort_keys=True).encode() + b"\n" for row in cases)
+        (path / "cases.jsonl").write_bytes(cases_bytes)
+        manifest = dict(schemaVersion="coaching-quality-priority-manifest.v1", sourceGitSHA="test",
+            independentGroupCount=9, sequenceGroupCount=0, turnCount=9, developmentTurnCount=7,
+            holdoutTurnCount=2, turnIDs=[r["id"] for r in cases], casesSHA256=hashlib.sha256(cases_bytes).hexdigest())
+        (path / "benchmark-manifest.json").write_bytes(self.pretty(manifest))
+        corpus = load_corpus(path)
+        for transfer, expected in [(False, 21), (True, 27)]:
+            out = self.root / f"output-{transfer}"
+            run_candidates(corpus=corpus, configurations=[self.configuration], mode="regression",
+                           destination=out, provider_factory=lambda _: FakeClient(), price_table=self.prices,
+                           **({"include_holdout": True} if transfer else {}))
+            records = [json.loads(line) for line in (out / "records.jsonl").read_text().splitlines()]
+            self.assertEqual(expected, len(records))
+            self.assertEqual(6 if transfer else 0, sum(row["split"] == "holdout" for row in records))
+
     def test_explicit_resume_retains_failed_attempt_and_only_sends_remaining_cells(self):
         client = FakeClient(failures=[None, OpenAIResponsesError("failure", category="incompleteResponse")])
         destination = self.root / "resumable"

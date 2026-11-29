@@ -94,6 +94,18 @@ class BenchmarkCorpusTests(unittest.TestCase):
         self.assertEqual(8, len(corpus.select()))
         self.assertEqual(corpus.select(), corpus.select(include_holdout=True))
 
+    def test_priority_regression_excludes_both_transfer_games(self):
+        self.cases = self.cases[:7] + self.cases[32:34]
+        self.write("coaching-quality-priority-manifest.v1")
+        corpus = load_corpus(self.root)
+        self.assertTrue(corpus.is_regression)
+        self.assertEqual(7, len(corpus.select()))
+        self.assertEqual(9, len(corpus.select(include_holdout=True)))
+        self.cases[-1]["split"] = "development"
+        self.write("coaching-quality-priority-manifest.v1")
+        with self.assertRaises(ValueError):
+            load_corpus(self.root)
+
     def test_regression_schema_does_not_weaken_frozen_inventory_or_allow_holdout(self):
         self.cases = self.cases[:8]
         self.write()

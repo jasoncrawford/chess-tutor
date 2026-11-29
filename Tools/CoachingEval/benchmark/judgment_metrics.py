@@ -24,6 +24,11 @@ class JudgmentMetrics:
         for identifier in sorted({row["configurationID"] for row in rows}):
             selected = [row for row in rows if row["configurationID"] == identifier]
             result[identifier] = cls._group(selected, by_id)
+            if any(row.get("split") == "holdout" for row in selected):
+                result[identifier]["bySplit"] = {
+                    split: cls._group([row for row in selected if row["split"] == split], by_id)
+                    for split in ("development", "holdout")
+                }
             result[identifier]["cases"] = {
                 case: cls._group([row for row in selected if row["caseID"] == case], by_id)
                 for case in sorted({row["caseID"] for row in selected})

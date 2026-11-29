@@ -11,7 +11,9 @@ _SPLITS = frozenset(("development", "holdout"))
 _CATEGORIES = frozenset(
     ("quiet", "danger", "capture", "tentativeMove", "interaction", "specialRule")
 )
+PRIORITY_SCHEMA = "coaching-quality-priority-manifest.v1"
 _REGRESSION_INVENTORIES = {
+    PRIORITY_SCHEMA: 9,  # seven development decisions; two games reserved for transfer
     "coaching-quality-judgment-regression-manifest.v1": 12,
     "coaching-quality-judgment-regression-manifest.v2": 12,
     "coaching-quality-visual-regression-manifest.v1": 8,
@@ -88,6 +90,10 @@ class BenchmarkCorpus:
     cases_path: Optional[Path] = None
     manifest_path: Optional[Path] = None
     is_regression: bool = False
+
+    @property
+    def manifest_schema(self):
+        return json.loads(self.manifest_path.read_bytes())["schemaVersion"] if self.manifest_path else None
 
     def select(self, *, include_holdout: bool = False) -> Tuple[BenchmarkTurn, ...]:
         if not isinstance(include_holdout, bool):
@@ -218,6 +224,8 @@ def _validate_inventory(turns: Tuple[BenchmarkTurn, ...], manifest: Mapping[str,
     if visual:
         expected.update(independentGroupCount=7, sequenceGroupCount=1, turnCount=10,
                         developmentTurnCount=10, holdoutTurnCount=0)
+    if manifest["schemaVersion"] == PRIORITY_SCHEMA:
+        expected.update(developmentTurnCount=7, holdoutTurnCount=2)
     actual = dict(expected)
     actual["independentGroupCount"] = len(independent)
     actual["sequenceGroupCount"] = len(sequences)
