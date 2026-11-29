@@ -4,6 +4,8 @@
   "teamID": "team_Po8VYnXvTN5MGKEp4Z7TP6G4",
   "baseURL": "https://chess-tutor-coaching.vercel.app",
   "modelConfiguration": "CoachingServer/configs/production-v2.json",
+  "familyCandidate": "Tools/CoachingEval/benchmark/configs/astra-judgment-interaction-v4-low.json",
+  "familyCandidateSHA256": "ef765a5b8cf4d8baa49f3ebc6a879e629139b2167f2dbc16b51dc800fad22a1a",
   "openAIKeychainService": "ChessTutor-CoachingEval-OpenAI",
   "familyKeychainService": "ChessTutor-HostedCoaching-Family",
   "runtimeFiles": [
@@ -12,17 +14,7 @@
     "CoachingServer/chess_native_compiler.py",
     "CoachingServer/visual_compiler.py",
     "CoachingServer/versioned_service.py",
-    "CoachingServer/configs/visual-v1.json",
-    "CoachingServer/configs/visual-v2.json",
-    "CoachingServer/configs/visual-v3.json",
-    "CoachingServer/configs/visual-v4.json",
-    "CoachingServer/configs/visual-v5.json",
     "Tools/CoachingEval/visual_response.py",
-    "Tools/CoachingEval/prompts/tutor-v14-visual-v1.md",
-    "Tools/CoachingEval/prompts/tutor-v14-visual-v2.md",
-    "Tools/CoachingEval/prompts/tutor-v14-visual-v3.md",
-    "Tools/CoachingEval/prompts/tutor-v14-visual-v4.md",
-    "Tools/CoachingEval/prompts/tutor-v14-visual-v5.md",
     "CoachingServer/model_configuration.py",
     "CoachingServer/provider_envelope.py",
     "CoachingServer/service.py",
@@ -33,5 +25,14 @@
     "requirements.txt",
     ".python-version",
     "vercel.json"
+  ],
+  "groundedRuntimeFiles": [
+    "CoachingServer/family_grounded.py",
+    "CoachingServer/stockfish-release.json",
+    "Tools/CoachingEval/stockfish_evidence.py",
+    "Tools/CoachingEval/benchmark/__init__.py",
+    "Tools/CoachingEval/benchmark/configuration.py",
+    "Tools/CoachingEval/benchmark/corpus.py",
+    "Tools/CoachingEval/benchmark/engine_context.py"
   ]
 }

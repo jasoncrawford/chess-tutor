@@ -6,9 +6,12 @@ turn. The device never receives the OpenAI key.
 
 The server owns the system prompt, converts the structured device request
 into model-facing Markdown, and validates the model's strict JSON before
-returning it. The family deployment and development launcher select the accepted
-`CoachingServer/configs/production-v2.json` policy: GPT-6 Astra, low reasoning for all
-requests, the pinned `tutor-v13-experience-v6.md` prompt, and grounded-v4 compiler. A
+returning it. On the family server, the current iPad (v4) gets GPT-6 Astra coaching
+informed by Stockfish 18. The engine runs **on the server**, not on the iPad:
+it compares legal moves and supplies board-verified facts; the model decides
+how to coach the player. Links to pieces or squares and board arrows are a
+separate part of the v4 response that the iPad renders. Older v3 clients
+retain the `CoachingServer/configs/production-v2.json` plain-text policy. A
 meaningful follow-up continues that Responses API chain with a compact update.
 Selecting a piece remains local and does not call the
 server. The iPad validates the JSON again before showing it.
@@ -30,7 +33,7 @@ service `ChessTutor-CoachingEval-OpenAI`, then run:
 ./scripts/run_hosted_coaching_dev.sh
 ```
 
-This convenience launcher uses the same configuration as family deployment at
+For legacy v3, this convenience launcher uses the same configuration as family deployment at
 `CoachingServer/configs/production-v2.json`:
 GPT-6 Astra with low reasoning for initial and follow-up requests, the
 `tutor-v13-experience-v6.md` prompt, stored conversation reuse, a 2,048-token output
@@ -64,7 +67,7 @@ Simulator, pass its name as the only argument:
 ./scripts/run_hosted_coaching_dev.sh "ChessTutor Coaching Smoke"
 ```
 
-### Opt-in grounded coach play-test (Simulator only)
+### Testing the family coach on a simulator
 
 With Stockfish **18** available on the Mac and the same Keychain item configured, run:
 
@@ -80,7 +83,7 @@ and incur normal API charges**; starting the server and analyzing a board with
 Stockfish do not. Ctrl-C ends the session. Running the launcher again without
 `--grounded-preview` restores the regular local coach.
 
-Only the authenticated loopback server's **v4** route changes. It loads the
+This option changes only the local server's **v4** route. It loads the
 hash-checked benchmark candidate `astra-judgment-interaction-v4-low`; an
 intentional successor can be selected by setting
 `CHESS_TUTOR_COACHING_PREVIEW_CANDIDATE` to its benchmark **candidate JSON**,
@@ -226,8 +229,12 @@ cloud secrets. Missing local credentials for an already-configured server fail
 closed; do not generate a replacement token without deliberately rotating the
 server and re-provisioning every device. The OpenAI key stays server-side.
 
-Only the minimal runtime and pinned resources are staged in a temporary directory.
-No iPad assets, eval logs, local secrets, or build artifacts are uploaded. To
+Only the runtime and pinned resources are staged in a temporary directory.
+The packager fetches the official Linux Stockfish 18 archive, verifies both archive
+and executable SHA-256 values, and includes the binary, license and authors.
+For offline packaging set `CHESS_TUTOR_STOCKFISH_ARCHIVE` to that same tar.
+Do not deploy the repository root: it intentionally does not contain the engine.
+No iPad assets, eval logs or local secrets are uploaded. To
 inspect the package without deploying: `python3 scripts/deploy_coaching_server.py
 --package /tmp/chess-runtime-inspection` (destination must not exist).
 
@@ -286,26 +293,30 @@ turn discards the ID. No reasoning trace is returned or logged.
 
 ## API boundary
 
-### Visual-coaching preview (v4)
+### Visual coaching (v4)
 
 The server routes `hosted-coaching-request.v3` to the unchanged production-v2
-configuration and `hosted-coaching-request.v4` to visual-v5. The latter returns
+configuration and family `hosted-coaching-request.v4` to the hash-pinned
+`astra-judgment-interaction-v4-low` candidate. The latter returns
 `hosted-coaching-turn.v4` / `tutor-v14`: typed text/piece/square message runs and
 at most one validated attack or move arrow. The new native client opts into v4;
 installed v3 clients keep their existing plain-text response. Both paths share
 authentication, limits, timing, correlation IDs and failure handling.
 
-Visual-v5 preserves the coaching policy while preferring descriptive noun-phrase
-links over pronouns. “Play this move” commits the draft; a different move arrow
-hides that control, and arrows are displayed automatically without a replay
-button. The visual benchmark uses the same pinned revision and reports/gates
-pronoun-only piece links. Judge context includes per-response controls. Earlier
-prompt/config versions remain pinned; no new live quality score is implied.
+On a legal position the family server runs Stockfish for 200,000 nodes per search
+and compares the staged move when necessary. For an illegal draft that exposes
+the king it verifies the checking piece instead of scoring an unplayable move.
+If the engine is missing, busy or times out, the server returns an error rather
+than passing off an ungrounded answer as grounded. The next request can retry.
 
-To preview, run `./scripts/run_hosted_coaching_dev.sh "ChessTutor Coaching Smoke"`
-from the visual-coaching checkout. No production deployment or family-device
-installation is needed. `CHESS_TUTOR_COACHING_VISUAL_MODEL_CONFIG` overrides the
-visual path independently of the legacy model configuration.
+Descriptive noun-phrase links and board arrows are visual aids, not engine output.
+“Play this move” commits the draft; a different move arrow
+hides that control, and arrows are displayed automatically without a replay
+button. Earlier prompt/config versions remain pinned for comparison.
+
+To reproduce the grounded coach locally, use the simulator command with
+`--grounded-preview` above. Without that flag the developer launcher uses the
+non-engine visual policy.
 
 Roll out **server first**, verify both versions, then install the v4 client.
 Do not install the new client against an old v3-only server. Each Help episode
@@ -314,10 +325,9 @@ survive app replacement. Close Help before changing a development endpoint.
 V4 continuation handles are protocol-tagged (`resp_v4_…`); the router unwraps
 them for the provider and resets cross-version continuations in either direction.
 The tag is version isolation, not an authentication or authorization mechanism.
-Keep the v3 route until all installed clients have been updated. Deploying or
-installing the preview is a separate, explicitly authorized operation.
+Keep the v3 route until all installed clients have been updated.
 
-Linked words and Replay are local presentation actions; Play instead locally
+Linked words are local presentation actions; Play instead locally
 cancels pending answer work. They do not generate provider calls. The board
 and legal move guards remain playable while help is open.
 

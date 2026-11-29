@@ -3,13 +3,16 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import secrets
 import shlex
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
+from urllib.request import urlopen
 from urllib.parse import urlsplit
 
 
@@ -87,36 +90,99 @@ class CoachingDeployment:
                 if name not in existing:
                     vercel(["env", "add", name, "production", "--sensitive", "--yes"], cwd=bundle, input=value)
             print("Deploying authenticated coaching server…", flush=True)
-            deployment = vercel(["deploy", "--prod", "--yes"], cwd=bundle).strip()
+            deployment = vercel(["deploy", "--prod", "--yes", "--archive=tgz"], cwd=bundle).strip()
             # Vercel returns the deployment URL, never secret values, on stdout.
             if not deployment.startswith("https://") or "\n" in deployment:
                 raise RuntimeError("Deployment completed but did not return one HTTPS URL")
             return deployment
 
-    def package(self, destination):
+    def _source(self, relative):
+        source = self.root / relative
+        if (Path(relative).is_absolute() or ".." in Path(relative).parts or source.is_symlink()
+                or not source.resolve().is_relative_to(self.root)):
+            raise ValueError("Runtime file escapes the repository")
+        return source
+
+    def _pinned_json(self, relative, digest):
+        data = self._source(relative).read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError(f"Pinned configuration hash does not match: {relative}")
+        return json.loads(data)
+
+    def _policy_files(self, path, model):
+        prompt = model["systemPromptPath"]
+        if hashlib.sha256(self._source(prompt).read_bytes()).hexdigest() != model["systemPromptSHA256"]:
+            raise ValueError("Pinned prompt hash does not match")
+        return [path, prompt]
+
+    def _package_stockfish(self, bundle, temporary):
+        release = json.loads((bundle / "CoachingServer/stockfish-release.json").read_text())
+        # Snapshot even local overrides so the bytes we verify are the bytes we unpack.
+        local_archive = os.environ.get("CHESS_TUTOR_STOCKFISH_ARCHIVE")
+        source = (Path(local_archive).open("rb") if local_archive is not None
+                  else urlopen(release["archiveURL"], timeout=90))
+        digest = hashlib.sha256()
+        archive = temporary / "stockfish.tar"
+        with source, archive.open("wb") as output:
+            for block in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(block)
+                output.write(block)
+        if digest.hexdigest() != release["archiveSHA256"]:
+            raise ValueError("Stockfish archive SHA-256 does not match the pinned release")
+
+        directory = bundle / "CoachingServer/bin"
+        directory.mkdir()
+        with tarfile.open(archive, "r:") as tar:
+            for member, filename in ((release["binaryMember"], "stockfish"), ("stockfish/Copying.txt", "Copying.txt"),
+                                     ("stockfish/AUTHORS", "AUTHORS")):
+                info = tar.getmember(member)
+                if not info.isfile():
+                    raise ValueError("Stockfish release member must be a regular file")
+                digest = hashlib.sha256()
+                target = directory / filename
+                with tar.extractfile(info) as stream, target.open("xb") as output:
+                    for block in iter(lambda: stream.read(1024 * 1024), b""):
+                        digest.update(block)
+                        output.write(block)
+                if filename == "stockfish":
+                    if digest.hexdigest() != release["binarySHA256"]:
+                        raise ValueError("Stockfish binary SHA-256 does not match the pinned executable")
+                    target.chmod(0o755)
+
+    def package(self, destination, *, grounded=True):
         destination = Path(destination)
-        if destination.exists():
+        if destination.exists() or destination.is_symlink():
             raise ValueError("Package destination must not already exist")
         model_path = self.manifest["modelConfiguration"]
-        model = json.loads((self.root / model_path).read_text())
-        prompt_path = model["systemPromptPath"]
-        if hashlib.sha256((self.root / prompt_path).read_bytes()).hexdigest() != model["systemPromptSHA256"]:
-            raise ValueError("Pinned prompt hash does not match")
+        model = json.loads(self._source(model_path).read_text())
+        files = self.manifest["runtimeFiles"] + self._policy_files(model_path, model)
+        if grounded:
+            candidate_path = self.manifest["familyCandidate"]
+            candidate = self._pinned_json(candidate_path, self.manifest["familyCandidateSHA256"])
+            visual_model_path = candidate["modelConfigurationPath"]
+            visual_model = self._pinned_json(visual_model_path, candidate["modelConfigurationSHA256"])
+            files += self.manifest["groundedRuntimeFiles"] + [candidate_path] + self._policy_files(visual_model_path, visual_model)
         vercel = json.loads((self.root / "vercel.json").read_text())
         if vercel["env"]["CHESS_TUTOR_COACHING_MODEL_CONFIG"] != model_path:
             raise ValueError("Deployment model selection does not match manifest")
-        for relative in self.manifest["runtimeFiles"] + [model_path, prompt_path]:
-            source = self.root / relative
-            if source.is_symlink() or not source.resolve().is_relative_to(self.root):
-                raise ValueError("Runtime file escapes the repository")
-            target = destination / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=destination.parent, prefix=".chess-package-") as work:
+            stage = Path(work) / "runtime"
+            for relative in files:
+                source = self._source(relative)
+                target = stage / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, target)
+            if grounded:
+                self._package_stockfish(stage, Path(work))
+            stage.rename(destination)
         return destination
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, epilog=(
+        "Packaging downloads the pinned Stockfish release. For offline packaging, set "
+        "CHESS_TUTOR_STOCKFISH_ARCHIVE to the original tar file; the same checksums apply."))
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--package", type=Path, help="Create a fresh runtime-only directory (no deployment or secrets)")
     action.add_argument("--deploy", action="store_true", help="Deploy production using existing Vercel login and macOS Keychain")

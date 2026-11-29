@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "functions": { "api/index.py": { "maxDuration": 90 } },
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 90,
+      "includeFiles": "{CoachingServer/bin/**,CoachingServer/*.json,CoachingServer/configs/*.json,Tools/CoachingEval/benchmark/configs/*.json,Tools/CoachingEval/prompts/*.md}"
+    }
+  },
   "env": {
     "CHESS_TUTOR_COACHING_MODEL_CONFIG": "CoachingServer/configs/production-v2.json"
   },

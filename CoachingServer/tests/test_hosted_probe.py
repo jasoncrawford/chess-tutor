@@ -97,6 +97,7 @@ class HostedProbeTests(unittest.TestCase):
         original = policy_path.read_bytes()
         with tempfile.TemporaryDirectory() as temporary:
             bundle = probe.package(Path(temporary) / "runtime")
+            self.assertFalse((bundle / "CoachingServer/bin").exists())
             policy = json.loads((bundle / probe.manifest["modelConfiguration"]).read_text())
             expected = json.loads(original)
             expected["timeoutSeconds"] = 90
