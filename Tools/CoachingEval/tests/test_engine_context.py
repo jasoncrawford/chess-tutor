@@ -60,11 +60,59 @@ class EngineContextTests(unittest.TestCase):
         self.assertIn("opponent can mate in 3", cell["compilation"].markdown)
         self.assertNotIn("-0.03", cell["compilation"].markdown)
 
-    def engine_candidate(self):
+    def engine_candidate(self, policy="stockfish"):
         candidate = self.fixture.make_configuration(identifier="engine", baseline=False)
-        raw = dict(candidate.raw, schemaVersion="coaching-quality-candidate.v3", engineEvidence="stockfish")
+        raw = dict(candidate.raw, schemaVersion="coaching-quality-candidate.v3", engineEvidence=policy)
         candidate.path.write_text(json.dumps(raw))
         return load_candidate(candidate.path, candidate.repository_root)
+
+    def board_facts(self, fen, draft, alternative):
+        # Exercise the evidence renderer with a legally replayed, bound artifact.
+        board = chess.Board(fen)
+        def line(moves):
+            position = board.copy()
+            notation = []
+            for move in moves:
+                notation.append(position.san(position.parse_uci(move)))
+                position.push_uci(move)
+            return dict(self.analysis["candidates"][0], move=moves[0], line=moves, notation=notation)
+        request = json.loads(json.dumps(self.turn.request))
+        request["position"]["fen"] = fen
+        request["interaction"]["tentativeMove"] = {"canonicalMove": draft[0]}
+        turn = replace(self.turn, request=request)
+        self.analysis.update(positionFEN=fen, sideToMove="white" if board.turn else "black",
+                             draft=draft[0], proposed=line(draft), candidates=[line(alternative)])
+        self.data["entries"][0]["requestSHA256"] = hashlib.sha256(json.dumps(request, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+        self.save()
+        context = EngineContext(self.path, replace(self.corpus, turns=(turn,)))
+        compilation = _preflight([self.fixture.configuration], (self.turn,), 1, self.fixture.prices)[0]["compilation"]
+        original = context.augment(turn, compilation).markdown
+        result = context.augment(turn, compilation, policy="stockfish-board-facts-v1").markdown
+        self.assertTrue(result.startswith(original))
+        return result[len(original):]
+
+    def test_board_facts_distinguish_knight_that_mates_from_knight_that_can_be_taken(self):
+        text = self.board_facts("r2qkbnr/ppp2ppp/2np4/4N2b/2B1P3/2N4P/PPPP1PP1/R1BQK2R b KQkq - 0 6",
+                                ["h5d1", "c4f7", "e8e7", "c3d5"], ["d6e5"])
+        self.assertRegex(text, r"captures [Ww]hite knight on e5")
+        self.assertRegex(text, r"checkmate[^\n]*[Ww]hite knight[^\n]*displayed on c3")
+        self.assertNotRegex(text, r"checkmate[^\n]*displayed on e5")
+
+    def test_board_facts_describe_real_double_attack_not_material_won(self):
+        text = self.board_facts("r1b2r2/ppp1qp1k/2np3p/4pP1Q/2B4N/3P4/PPP2PPP/R4RK1 w - - 1 14",
+                                ["f1e1"], ["h4g6"])
+        self.assertRegex(text, r"attacks[^\n]*[Bb]lack queen on e7")
+        self.assertRegex(text, r"attacks[^\n]*[Bb]lack rook on f8")
+        self.assertNotIn("wins", text)
+
+    def test_discovered_check_identifies_the_stationary_checker_not_the_mover(self):
+        text = self.board_facts("4k3/7p/8/8/8/8/4B3/K3R3 b - - 0 1", ["h7h6", "e2d3"], ["h7h5"])
+        self.assertRegex(text, r"check[^\n]*[Ww]hite rook[^\n]*displayed on e1")
+        self.assertNotRegex(text, r"check[^\n]*[Ww]hite bishop")
+
+    def test_facts_policy_cannot_run_without_evidence(self):
+        with self.assertRaisesRegex(ValueError, "supplied experiment treatment"):
+            _preflight([self.engine_candidate("stockfish-board-facts-v1")], (self.turn,), 1, self.fixture.prices)
 
     def test_plain_candidate_cannot_silently_receive_engine_evidence(self):
         self.save()

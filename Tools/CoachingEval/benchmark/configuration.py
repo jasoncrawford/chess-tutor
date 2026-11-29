@@ -175,7 +175,7 @@ def load_candidate(path: Path, repository_root: Path) -> CandidateConfiguration:
     if version not in ("coaching-quality-candidate.v2", "coaching-quality-candidate.v3"):
         raise ValueError("Unsupported candidate schema")
     _exact_keys(raw, _CANDIDATE_KEYS | ({"engineEvidence"} if version == "coaching-quality-candidate.v3" else set()), "Candidate")
-    engine_evidence = _choice(raw["engineEvidence"], {"none", "stockfish"}, "engineEvidence") if version == "coaching-quality-candidate.v3" else "none"
+    engine_evidence = _choice(raw["engineEvidence"], {"none", "stockfish", "stockfish-board-facts-v1"}, "engineEvidence") if version == "coaching-quality-candidate.v3" else "none"
     model_path, model_configuration = _load_pinned_model_configuration(
         repository_root,
         raw["modelConfigurationPath"],

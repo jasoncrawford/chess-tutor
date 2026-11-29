@@ -44,7 +44,7 @@ class EngineContext:
     @staticmethod
     def validate_assignment(candidates, context):
         for candidate in candidates:
-            required = candidate.engine_evidence == "stockfish"
+            required = candidate.engine_evidence != "none"
             if required != (context is not None):
                 raise ValueError("Candidate engine evidence policy does not match the supplied experiment treatment")
         if context is not None and not context.metadata["engine"].startswith("Stockfish "):
@@ -66,7 +66,7 @@ class EngineContext:
             raise ValueError("Engine notation and continuation disagree")
         cls._line("validation", line)
 
-    def augment(self, turn, compilation):
+    def augment(self, turn, compilation, *, policy="stockfish"):
         analysis = self._entries[turn.identifier]["analysis"]
         text = ["", "## Optional engine cross-check",
                 f"{self.metadata['engine']}; {self.metadata['nodesPerSearch']} nodes per search, 1 thread. Scores favor {analysis['sideToMove']} when positive.",
@@ -75,7 +75,58 @@ class EngineContext:
             text.append(self._line(f"Candidate {index}", line))
         if analysis["proposed"]:
             text.append(self._line("Child's proposed move (searched from the same original position)", analysis["proposed"]))
+            if policy == "stockfish-board-facts-v1":
+                facts = self._board_facts(analysis)
+                if facts:
+                    text.extend(["", "Board-verified details (only if useful to the child):", *facts])
         return replace(compilation, markdown=compilation.markdown + "\n".join(text) + "\n")
+
+    @staticmethod
+    def _board_facts(analysis):
+        def piece_name(piece):
+            return f"{chess.COLOR_NAMES[piece.color].title()} {chess.piece_name(piece.piece_type)}"
+
+        board = chess.Board(analysis["positionFEN"])
+        best = board.parse_uci(analysis["candidates"][0]["move"])
+        draft = analysis["proposed"]["line"]
+        facts = []
+        if best.uci() != draft[0]:
+            after = board.copy(stack=False)
+            after.push(best)
+            consequence = []
+            if board.is_capture(best):
+                square = (chess.square(chess.square_file(best.to_square), chess.square_rank(best.from_square))
+                          if board.is_en_passant(best) else best.to_square)
+                consequence.append(f"captures {piece_name(board.piece_at(square))} on {chess.square_name(square)}")
+            if after.is_checkmate():
+                consequence.append("gives checkmate")
+            else:
+                targets = [f"{piece_name(p)} on {chess.square_name(s)}" for s in after.attacks(best.to_square)
+                           if (p := after.piece_at(s)) and p.color == after.turn and p.piece_type != chess.PAWN]
+                if len(targets) >= 2:
+                    consequence.append("geometrically attacks " + ", ".join(targets) + " (not guaranteed captures)")
+            if consequence:
+                facts.append(f"From the original position, {board.san(best)} " + "; ".join(consequence) + ".")
+
+        board.push_uci(draft[0])  # This, not the root or the end of the line, is what the child sees.
+        origins = {s: s for s in board.piece_map()}
+        for canonical in draft[1:]:
+            move = board.parse_uci(canonical)
+            before = board.piece_map()
+            origin = origins.get(move.from_square)
+            notation = board.san(move)
+            board.push(move)
+            # Drop captured, promoted or displaced pieces. This also invalidates a castling
+            # rook's old anchor; omit an uncertain link rather than guessing its identity.
+            origins = {s: o for s, o in origins.items() if board.piece_at(s) == before.get(s)}
+            if origin is not None and not move.promotion:
+                origins[move.to_square] = origin
+            for square in board.checkers():
+                if square in origins:
+                    status = "checkmate" if board.is_checkmate() else "check"
+                    facts.append(f"In the draft's sample line, {notation} is {status} by the "
+                                 f"{piece_name(board.piece_at(square))} displayed on {chess.square_name(origins[square])}.")
+        return facts
 
     def analysis_milliseconds(self, case_id):
         return self._entries[case_id]["analysis"]["analysisMilliseconds"]

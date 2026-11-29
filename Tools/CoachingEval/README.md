@@ -695,6 +695,13 @@ successful sensitivity artifact from the baseline. The supplement is recorded
 in the actual sent prompt, with a content hash in candidate records and the run
 manifest; it contains no rubric or hand-written chess advice.
 
+For the [compare-before-explaining experiment](../../docs/reports/2026-11-29-compare-first.md),
+the optional `stockfish-board-facts-v1` treatment uses that same frozen artifact and
+raw supplement. It adds board-verified captures, double attacks or mate for the
+leading alternative, plus the displayed locations of identifiable checking pieces
+in the sample continuation after the draft. These are facts about the line, not a
+claim that each move is forced. If nothing is relevant, the raw prompt is unchanged.
+
 The library manages UCI; a full legal history is replayed and checked against FEN.
 Both alternative and proposed-move searches start on the committed board. Scores
 are normalized to its mover; mate distances and score bounds stay distinct.

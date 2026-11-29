@@ -240,7 +240,7 @@ def _preflight(configurations, turns, repetitions, price_table, *, engine_contex
                             else ChessNativeResponseContract.from_markdown(compilation.markdown))
                 schema = contract.json_schema()
                 if engine_context is not None:
-                    compilation = engine_context.augment(turn, compilation)
+                    compilation = engine_context.augment(turn, compilation, policy=configuration.engine_evidence)
                 json.dumps(schema, sort_keys=True)
                 normalized_request = parse_neutral_request(turn.request)
                 cells.append(
