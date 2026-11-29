@@ -13,6 +13,7 @@ from types import MappingProxyType
 from typing import Any
 
 from CoachingServer.chess_native_compiler import PROMPT_GENERATORS
+from Tools.CoachingEval.visual_response import STRICT_DELIVERY, VISUAL_INTERACTION_V1
 
 
 _CONFIGURATION_FIELDS = frozenset(
@@ -64,6 +65,7 @@ class HostedModelConfiguration:
     user_prompt_generator: str
     prompt_version: str
     response_contract: str
+    delivery_policy: str
     sha256: str
     raw: Mapping[str, Any]
 
@@ -86,9 +88,13 @@ class HostedModelConfiguration:
             raise ValueError(f"Cannot load model configuration: {resolved_path}") from error
         if not isinstance(raw, dict):
             raise ValueError("Model configuration must be an object")
-        _exact_fields(raw, _CONFIGURATION_FIELDS, "Model configuration")
-        if raw["schemaVersion"] != "hosted-coaching-model.v1":
+        version = raw.get("schemaVersion")
+        if version not in ("hosted-coaching-model.v1", "hosted-coaching-model.v2"):
             raise ValueError("Unsupported hosted model configuration schema")
+        fields = _CONFIGURATION_FIELDS
+        if version == "hosted-coaching-model.v2":
+            fields = fields | {"deliveryPolicy"}
+        _exact_fields(raw, fields, "Model configuration")
 
         provider = _choice(raw["provider"], _PROVIDERS, "provider")
         generator = _choice(
@@ -103,6 +109,10 @@ class HostedModelConfiguration:
         )
         if (_PROMPT_GENERATORS[generator] == "tutor-v14") != (response_contract == "chess-native-v14"):
             raise ValueError("Prompt generator and response contract are incompatible")
+        delivery_policy = _choice(raw.get("deliveryPolicy", STRICT_DELIVERY),
+                                  (STRICT_DELIVERY, VISUAL_INTERACTION_V1), "delivery policy")
+        if delivery_policy == VISUAL_INTERACTION_V1 and response_contract != "chess-native-v14":
+            raise ValueError("Interaction delivery policy requires the visual response contract")
         conversation_reuse = _boolean(raw["conversationReuse"], "conversationReuse")
         store = _boolean(raw["store"], "store")
         if conversation_reuse and not store:
@@ -138,6 +148,7 @@ class HostedModelConfiguration:
             user_prompt_generator=generator,
             prompt_version=_PROMPT_GENERATORS[generator],
             response_contract=response_contract,
+            delivery_policy=delivery_policy,
             sha256=hashlib.sha256(raw_bytes).hexdigest(),
             raw=_freeze(raw),
         )

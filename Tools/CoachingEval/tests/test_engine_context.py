@@ -5,8 +5,10 @@ from dataclasses import replace
 import chess
 
 from Tools.CoachingEval.benchmark.engine_context import EngineContext
-from Tools.CoachingEval.benchmark.configuration import load_candidate
-from Tools.CoachingEval.benchmark.runner import _preflight, _base_record
+from CoachingServer.service import HostedCoachingService
+from CoachingServer.tests.test_service import RecordingProvider, hosted_request
+from Tools.CoachingEval.benchmark.configuration import load_candidate, load_prices
+from Tools.CoachingEval.benchmark.runner import _preflight, _base_record, run_candidates
 from Tools.CoachingEval.tests import test_benchmark_runner as fixtures
 
 
@@ -45,6 +47,40 @@ class EngineContextTests(unittest.TestCase):
         self.assertEqual(240.0, row["engineAnalysisMilliseconds"])
         self.assertNotEqual(_base_record(old)["userPromptSHA256"], row["userPromptSHA256"])
         self.assertNotIn(self.turn.grader_brief.coaching_purpose, row["userPrompt"])
+
+    def test_interaction_candidate_changes_only_delivery_and_matches_hosted_service(self):
+        self.save()
+        root = fixtures.ROOT
+        benchmark = root / "Tools/CoachingEval/benchmark"
+        v3, v4 = [load_candidate(benchmark / f"configs/astra-judgment-{name}-low.json", root)
+                  for name in ("discovery-v3", "interaction-v4")]
+        raw = json.dumps(dict(message=[dict(type="piece", text="your knight", square="b1"),
+                                       dict(type="text", text=" can take which piece?")],
+                              actions=["hint"], visuals=[], expects="findSafeCapture"))
+        expected = dict(message=[dict(type="text", text="your knight"),
+                                 dict(type="text", text=" can take which piece?")],
+                        actions=["hint"], visuals=[], expects="findSafeCapture")
+        provider = RecordingProvider()
+        provider.response["output_text"] = raw
+        out = self.fixture.root / "delivery"
+        corpus = replace(self.corpus, raw_cases=self.corpus.raw_cases[:1])
+        run_candidates(corpus=corpus, configurations=[v3, v4], mode="quick", diagnostic_subset=True,
+                       destination=out, provider_factory=lambda _: provider,
+                       price_table=load_prices(benchmark / "pricing-v2.json"),
+                       engine_context=EngineContext(self.path, corpus))
+        strict, repaired = [json.loads(row) for row in (out / "records.jsonl").read_text().splitlines()]
+        self.assertEqual(provider.calls[0], provider.calls[1])  # includes rendered prompts, generated schema
+        self.assertFalse(strict["mechanicalValidation"]["valid"])
+        self.assertEqual(expected, repaired["parsedTurn"])
+        self.assertEqual(raw, repaired["sanitizedOutput"])  # the model's original for reproducible replay
+        transcript = next((out / "transcripts").glob(f"{v4.identifier}--*.md")).read_text()
+        delivered_json = transcript.split("## Validated response\n\n```json\n")[1].split("\n```")[0]
+        self.assertEqual(expected, json.loads(delivered_json))
+        envelope = dict(hosted_request(request=self.turn.request), schemaVersion="hosted-coaching-request.v4")
+        response = HostedCoachingService(provider=provider, configuration=v4.model_configuration).complete(envelope)
+        self.assertEqual("hosted-coaching-turn.v4", response.response["schemaVersion"])
+        self.assertEqual(expected, response.response["turn"])
+        self.assertEqual(provider.calls[0]["schema"], provider.calls[-1]["schema"])
 
     def test_evidence_for_different_request_is_rejected_before_generation(self):
         self.data["entries"][0]["requestSHA256"] = "b" * 64

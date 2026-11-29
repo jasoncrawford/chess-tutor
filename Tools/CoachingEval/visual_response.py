@@ -11,6 +11,9 @@ from Tools.CoachingEval.chess_native_response import (
     ChessNativeResponseValidationError,
 )
 
+STRICT_DELIVERY = "strict"
+VISUAL_INTERACTION_V1 = "visual-interaction-v1"
+
 
 @dataclass(frozen=True)
 class VisualResponseContract:
@@ -19,7 +22,8 @@ class VisualResponseContract:
     moves: frozenset
     learner: str
     is_hint: bool
-    has_draft: bool
+    draft_arrow: tuple[str, str] | None
+    delivery_policy: str
 
     EXPECTED_RESPONSES = (
         "findEndangeredPiece", "findSafeCapture", "stageMove",
@@ -27,11 +31,13 @@ class VisualResponseContract:
     )
 
     @classmethod
-    def from_request(cls, request):
+    def from_request(cls, request, *, delivery_policy=STRICT_DELIVERY):
         """Consume a neutral request already validated at the transport boundary."""
+        if delivery_policy not in (STRICT_DELIVERY, VISUAL_INTERACTION_V1):
+            raise ValueError("Unknown visual delivery policy")
         interaction = request["interaction"]
-        draft = interaction["tentativeMove"] is not None
-        displayed = request.get("tentativePosition") if draft else request
+        draft = interaction["tentativeMove"]
+        displayed = request.get("tentativePosition") if draft is not None else request
         # A legacy request without draft facts cannot ground displayed references.
         pieces = tuple(dict(p) for p in (displayed or {}).get("pieces", ()))
         by_id = {p["id"]: p["square"] for p in pieces}
@@ -46,8 +52,14 @@ class VisualResponseContract:
             for m in request["legalMoves"] if m["isLegal"]
         )
         event = interaction["latestEvent"]
+        canonical = draft["canonicalMove"] if draft is not None else None
         return cls(pieces, attacks, moves, request["position"]["sideToMove"],
-                   event["kind"] == "actionChosen" and "action:hint" in event["referencedIDs"], draft)
+                   event["kind"] == "actionChosen" and "action:hint" in event["referencedIDs"],
+                   (canonical[:2], canonical[2:4]) if canonical is not None else None, delivery_policy)
+
+    @property
+    def has_draft(self):
+        return self.draft_arrow is not None
 
     @staticmethod
     def plain_text(turn):
@@ -96,10 +108,24 @@ class VisualResponseContract:
             raise
         except (TypeError, ValueError):
             raise ChessNativeResponseValidationError("invalidJSON") from None
+        if self.delivery_policy == VISUAL_INTERACTION_V1:
+            turn = self._project_interaction(turn)
         self._validate(turn)
         return turn
 
-    def _validate(self, turn):
+    def _project_interaction(self, turn):
+        # Check the incoming output before removing any fields. The only exception
+        # is a single source clue that would itself be legal on an explicit Hint.
+        self._validate(turn, allow_source_clue=True)
+        if not self.is_hint and turn["expects"] in ("findEndangeredPiece", "findSafeCapture"):
+            return {**turn, "message": [{"type": "text", "text": run["text"]} for run in turn["message"]]}
+        if turn["expects"] == "stageMove" and self.has_draft and turn["visuals"]:
+            arrow = turn["visuals"][0]
+            if arrow["type"] == "move" and (arrow["from"], arrow["to"]) != self.draft_arrow:
+                return {**turn, "expects": "chooseWhetherToPlay"}
+        return turn
+
+    def _validate(self, turn, *, allow_source_clue=False):
         def require(condition, category="shape"):
             if not condition:
                 raise ChessNativeResponseValidationError(category)
@@ -139,7 +165,7 @@ class VisualResponseContract:
             require(pair in (self.attacks if cue["type"] == "attack" else self.moves), "visual")
         if turn["expects"] in ("findEndangeredPiece", "findSafeCapture"):
             require(not visuals, "discoveryFocus")
-            require(not references or (self.is_hint and len(references) == 1), "discoveryFocus")
+            require(not references or ((self.is_hint or allow_source_clue) and len(references) == 1), "discoveryFocus")
             for run in references:
                 require(run["type"] == "piece", "discoveryFocus")
                 own = pieces[run["square"]]["color"] == self.learner

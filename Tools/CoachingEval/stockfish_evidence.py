@@ -23,7 +23,8 @@ class StockfishEvidence:
                              nodesPerSearch=nodes, multiPV=3, maximumLinePlies=5)
         engine.configure({"Threads": 1, "Hash": 64})
 
-    def analyze(self, request):
+    @staticmethod
+    def committed_board(request):
         fen = request["position"]["fen"]
         board = chess.Board(fen)
         if not board.is_valid():
@@ -35,6 +36,10 @@ class StockfishEvidence:
                 board.push_uci(item["canonicalMove"])
             if board.fen(en_passant="fen") != fen:
                 raise ValueError("Game history does not reach the committed FEN")
+        return board
+
+    def analyze(self, request):
+        board = self.committed_board(request)
         draft = request["interaction"].get("tentativeMove")
         proposed = chess.Move.from_uci(draft["canonicalMove"]) if draft else None
         if proposed is not None:
@@ -57,8 +62,8 @@ class StockfishEvidence:
             selected = self._line(board, info)
             if selected["move"] != proposed.uci():
                 raise ValueError("Engine did not evaluate the requested root move")
-        return dict(positionFEN=fen, sideToMove="white" if board.turn else "black",
-                    historyMode="fullGame" if history else "fenOnly", draft=proposed.uci() if proposed else None,
+        return dict(positionFEN=request["position"]["fen"], sideToMove="white" if board.turn else "black",
+                    historyMode="fullGame" if request["gameHistory"] else "fenOnly", draft=proposed.uci() if proposed else None,
                     candidates=candidates, proposed=selected,
                     analysisMilliseconds=round((time.monotonic() - started) * 1000, 3))
 

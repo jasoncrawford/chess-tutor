@@ -67,16 +67,20 @@ class EngineContext:
         cls._line("validation", line)
 
     def augment(self, turn, compilation, *, policy="stockfish"):
-        analysis = self._entries[turn.identifier]["analysis"]
+        return self.augment_analysis(compilation, self._entries[turn.identifier]["analysis"],
+                                     self.metadata, policy=policy)
+
+    @classmethod
+    def augment_analysis(cls, compilation, analysis, metadata, *, policy):
         text = ["", "## Optional engine cross-check",
-                f"{self.metadata['engine']}; {self.metadata['nodesPerSearch']} nodes per search, 1 thread. Scores favor {analysis['sideToMove']} when positive.",
+                f"{metadata['engine']}; {metadata['nodesPerSearch']} nodes per search, 1 thread. Scores favor {analysis['sideToMove']} when positive.",
                 "Scores are approximate pawn units, not a child's win probability. Small differences are not reasons to reject a sound move. Sample continuations are not forced; verify any explanation on the board."]
         for index, line in enumerate(analysis["candidates"], 1):
-            text.append(self._line(f"Candidate {index}", line))
+            text.append(cls._line(f"Candidate {index}", line))
         if analysis["proposed"]:
-            text.append(self._line("Child's proposed move (searched from the same original position)", analysis["proposed"]))
+            text.append(cls._line("Child's proposed move (searched from the same original position)", analysis["proposed"]))
             if policy == "stockfish-board-facts-v1":
-                facts = self._board_facts(analysis)
+                facts = cls._board_facts(analysis)
                 if facts:
                     text.extend(["", "Board-verified details (only if useful to the child):", *facts])
         return replace(compilation, markdown=compilation.markdown + "\n".join(text) + "\n")

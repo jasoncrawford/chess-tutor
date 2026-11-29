@@ -675,6 +675,8 @@ do not alter this rubric to force a low score.
 
 ### Experimental Stockfish arm
 
+For the latest [grounded coach results and actual replies](../../docs/reports/2026-11-29-interaction-and-endgames.md), see the final interaction, tactics, middlegame, and endgame screen. The [opt-in Simulator launcher](../../docs/hosted-coaching-server.md#opt-in-grounded-coach-play-test-simulator-only) uses the evaluated candidate and Stockfish together; a prompt-only override does not reproduce it.
+
 The prompt-only candidate is `configs/astra-judgment-v1-low.json`; the engine arm
 is `configs/astra-judgment-engine-v1-low.json`. Both use the same model, reasoning,
 system prompt and response contract. Neither changes production configuration.

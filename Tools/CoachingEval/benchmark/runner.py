@@ -235,14 +235,17 @@ def _preflight(configurations, turns, repetitions, price_table, *, engine_contex
                     turn.request,
                     model_configuration.prompt_version,
                 )
-                contract = (VisualResponseContract.from_request(parse_neutral_request(turn.request))
-                            if model_configuration.response_contract == "chess-native-v14"
-                            else ChessNativeResponseContract.from_markdown(compilation.markdown))
+                normalized_request = parse_neutral_request(turn.request)
+                if model_configuration.response_contract == "chess-native-v14":
+                    contract = VisualResponseContract.from_request(
+                        normalized_request, delivery_policy=model_configuration.delivery_policy
+                    )
+                else:
+                    contract = ChessNativeResponseContract.from_markdown(compilation.markdown)
                 schema = contract.json_schema()
                 if engine_context is not None:
                     compilation = engine_context.augment(turn, compilation, policy=configuration.engine_evidence)
                 json.dumps(schema, sort_keys=True)
-                normalized_request = parse_neutral_request(turn.request)
                 cells.append(
                     {
                         "configuration": configuration,
@@ -519,6 +522,7 @@ def _manifest(
                 "promptVersion": model_configuration.prompt_version,
                 "userPromptGenerator": model_configuration.user_prompt_generator,
                 "responseContract": model_configuration.response_contract,
+                "deliveryPolicy": model_configuration.delivery_policy,
                 "engineEvidence": configuration.engine_evidence,
                 "pricingVersion": configuration.pricing_version,
             }
@@ -742,7 +746,7 @@ def _transcript(record):
         "## User prompt\n\n"
         f"{record['userPrompt']}\n\n"
         "## Validated response\n\n"
-        f"```json\n{record['sanitizedOutput']}\n```\n"
+        f"```json\n{json.dumps(record['parsedTurn'], ensure_ascii=False)}\n```\n"
     )
 
 

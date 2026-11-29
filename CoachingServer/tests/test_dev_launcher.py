@@ -24,6 +24,8 @@ class HostedCoachingDevelopmentLauncherTests(unittest.TestCase):
         self.command_log = self.temp_path / "commands.log"
         self.env = os.environ.copy()
         self.env.pop("CHESS_TUTOR_COACHING_MODEL_CONFIG", None)
+        self.env.pop("CHESS_TUTOR_STOCKFISH", None)
+        self.env.pop("CHESS_TUTOR_COACHING_PREVIEW_CANDIDATE", None)
         self.env.update(
             {
                 "PATH": f"{self.fake_bin}:/usr/bin:/bin:/usr/sbin:/sbin",
@@ -84,6 +86,25 @@ class HostedCoachingDevelopmentLauncherTests(unittest.TestCase):
                 self.assertNotIn("sk-private-key", output + command_log)
                 self.assertNotIn("local-token-secret", output + command_log)
                 self.assertIn("server-stopped", command_log)
+
+    def test_explicit_preview_launches_loopback_candidate_for_the_selected_simulator(self):
+        self._write_executable("stockfish", "#!/bin/bash\nexit 0")
+        returncode, output, commands = self._launch_and_stop("--grounded-preview", "ChessTutor Coaching Smoke")
+        self.assertEqual(130, returncode, output)
+        self.assertIn("Tools.CoachingEval.grounded_preview", commands)
+        self.assertIn("astra-judgment-interaction-v4-low.json", commands)
+        self.assertIn("simctl install SMOKE123", commands)
+        self.assertIn("Stockfish", output)
+        self.assertNotIn("family deployment policy", output)
+        self.assertNotIn("sk-private-key", output + commands)
+
+    def test_preview_missing_engine_stops_before_boot_and_credentials(self):
+        self.env["CHESS_TUTOR_STOCKFISH"] = str(self.temp_path / "missing")
+        result = subprocess.run([str(LAUNCHER), "--grounded-preview"], env=self.env,
+                                capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("Stockfish", result.stderr)
+        self.assertFalse(self.command_log.exists())
 
     def test_live_policy_matches_deployment_and_benchmark_except_timeout(self):
         candidate = load_candidate(
@@ -170,9 +191,9 @@ class HostedCoachingDevelopmentLauncherTests(unittest.TestCase):
         self.assertNotIn("simctl install", command_log)
         self.assertNotIn("simctl launch", command_log)
 
-    def _launch_and_stop(self):
+    def _launch_and_stop(self, *arguments):
         process = subprocess.Popen(
-            [str(LAUNCHER)],
+            [str(LAUNCHER), *arguments],
             cwd=REPOSITORY_ROOT,
             env=self.env,
             stdout=subprocess.PIPE,
@@ -321,6 +342,7 @@ class HostedCoachingDevelopmentLauncherTests(unittest.TestCase):
             [ -n "${OPENAI_API_KEY:-}" ] && key_state=set
             [ -n "${CHESS_TUTOR_COACHING_ACCESS_TOKEN:-}" ] && token_state=set
             printf 'server-start key=%s token=%s\n' "$key_state" "$token_state" >> "$FAKE_COMMAND_LOG"
+            printf 'server-command=%s\n' "$*" >> "$FAKE_COMMAND_LOG"
             printf 'server-model-config=%s\n' "${CHESS_TUTOR_COACHING_MODEL_CONFIG-unset}" >> "$FAKE_COMMAND_LOG"
             [ "${FAKE_SERVER_EXITS_IMMEDIATELY:-}" = "1" ] && exit 0
             [ "${FAKE_SERVER_FAILS_AFTER_DELAY:-}" = "1" ] && sleep 2 && exit 0

@@ -69,6 +69,7 @@ class HostedCoachingService:
         provider,
         configuration: HostedModelConfiguration,
         clock=time.monotonic,
+        enrich_compilation=None,
     ):
         if not callable(getattr(provider, "complete", None)):
             raise ValueError("provider must implement complete")
@@ -79,6 +80,7 @@ class HostedCoachingService:
         self._provider = provider
         self._configuration = configuration
         self._clock = clock
+        self._enrich_compilation = enrich_compilation
 
     def complete(
         self,
@@ -100,6 +102,8 @@ class HostedCoachingService:
                 neutral_request,
                 self._configuration.prompt_version,
             )
+            if self._enrich_compilation is not None:
+                compilation = self._enrich_compilation(normalized_request, compilation)
         except (TypeError, ValueError):
             raise HostedCoachingServiceError("invalidRequest") from None
         request_kind = "follow_up" if is_follow_up else "initial"
@@ -123,11 +127,16 @@ class HostedCoachingService:
             request_kind=request_kind,
         )
 
-        contract = VisualResponseContract.from_request(normalized_request) if self._configuration.response_contract == "chess-native-v14" else ChessNativeResponseContract(
-            actions=compilation.actions,
-            allowable_moves=compilation.allowable_moves,
-            expected_responses=compilation.expected_responses,
-        )
+        if self._configuration.response_contract == "chess-native-v14":
+            contract = VisualResponseContract.from_request(
+                normalized_request, delivery_policy=self._configuration.delivery_policy
+            )
+        else:
+            contract = ChessNativeResponseContract(
+                actions=compilation.actions,
+                allowable_moves=compilation.allowable_moves,
+                expected_responses=compilation.expected_responses,
+            )
         started = self._clock()
         emit_event(
             "provider_request_started",

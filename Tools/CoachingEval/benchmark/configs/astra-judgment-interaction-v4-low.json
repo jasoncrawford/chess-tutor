@@ -1,0 +1,9 @@
+{
+  "baseline": false,
+  "id": "astra-judgment-interaction-v4-low",
+  "modelConfigurationPath": "Tools/CoachingEval/benchmark/configs/hosted-judgment-v4.json",
+  "modelConfigurationSHA256": "564e60586c9378da6d0128e02c823d4fe69d0e7315721ad00ea69afdeef09a98",
+  "pricingVersion": "openai-2026-09-06",
+  "schemaVersion": "coaching-quality-candidate.v3",
+  "engineEvidence": "stockfish-board-facts-v1"
+}
