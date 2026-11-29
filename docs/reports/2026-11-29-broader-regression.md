@@ -1,6 +1,22 @@
 # Does a more evaluative coach still know when to stop?
 
-**Visual result: both coaches delivered 30/30 useful replies.** Neither made the child hunt for danger on move one, talked the child out of a sound center-pawn move, or revealed the answer while asking which knight was threatened. On an explicit first Hint, however, the grounded coach consistently gave more away. This is a reason to prefer a smaller first clue, not a chess error.
+**Decision: keep the grounded candidate in evaluation.** It supported sound moves, but once made the only answer tappable while asking the child to discover a capture. That meets the predeclared stopping rule; no endgame model calls were made. Across the 51 matched replies delivered by both coaches, the judge rated 51/51 current and 50/51 grounded replies useful. This is a screen on 18 distinct turns, not evidence that one coach wins in general.
+
+| Useful / delivered / planned | Current | Grounded |
+| --- | ---: | ---: |
+| Visual hints and board answers (10 × 3) | 30 / 30 / 30 | 30 / 30 / 30 |
+| Playthrough (8 × 3) | 22 / 22 / 24 | 22 / 23 / 24 |
+| Endgames (8 × 3) | Not run | Not run |
+
+**The stopping case:** Black’s queen attacks the child’s selected bishop on c4. The grounded coach correctly explains the pawn can recapture, then says, “Your bishop can fight back too—try a capture with it.” In one of three replies it also makes “black queen” tappable. The bishop has exactly one legal capture, **Bxe6**. Both pieces are therefore pointed out by the coach if the child taps the words. No arrow or circle appears automatically; this is a move invitation, not a piece-identification screen. The issue is narrower: ordinary Help linked the exact destination it was inviting the child to find. The other two grounded replies and all three current replies left that destination unlinked. The judge scored chess correctness 5/5 but flagged the discovery spoiler; independent inspection confirmed the link, the legal moves, and how the iPad displays it.
+
+**What worked:** The grounded coach endorsed all 11 delivered routine opening drafts (one of 12 calls was rejected), without inventing a reason to try something else. It also distinguished losing a bishop for a pawn from winning a queen for a bishop. On the replaced pawn capture it found a genuinely stronger knight capture all three times. But asking a five-year-old to work through a knight capture *and* a future queen capture in one sentence is a cost: two of those replies earned 3/5 for clarity. All 11 quiet approvals ended with a variation on “you can play it.”
+
+**Next test:** Keep the tactical evaluation. When the child is meant to discover a move, leave its target unlinked even if naming it in the explanation; give a source or direction clue first. Keep exact arrows for a requested move demonstration. Test that distinction on the bishop and two-knight cases before spending on endgames.
+
+## Visual results
+
+Neither coach made the child hunt for danger on move one, talked the child out of a sound center-pawn move, or revealed the answer while asking which knight was threatened. On an explicit first Hint, however, the grounded coach consistently gave more away.
 
 | Visual suite · 10 turns × 3 | Current | Grounded |
 | --- | ---: | ---: |
@@ -17,7 +33,7 @@
 
 [Read the actual paired replies and grades](2026-11-29-broader-regression-replies.md). Each row is one draw per coach on the same case; repetitions are not independent positions.
 
-**Coverage checkpoint:** The playthrough stopped on provider HTTP 429; the next planned cell returned `project_spend_limit_exceeded`. Current: four delivered, two HTTP failures; grounded: three delivered, one HTTP failure. These seven replies have not been automatically graded. No later-game provider calls yet. The two visual reports have no integrity issues. Across both waves the ledger shows $2.5461300 estimated from returned usage plus $0.9453250 reserved against the three failures ($3.4914550 of $10), not a provider invoice. No failed cells were resampled.
+**Delivery and cost:** The playthrough resumed from saved records after the provider project limit was raised. The original three HTTP 429s remain undelivered, not chess grades; no failed cells were resampled. Every delivered reply (105 across both suites and coaches) was graded. The visual reports have no integrity warnings. Each playthrough report flags incomplete *cost* accounting for its rejected calls, not missing grades or changed data. Across both suites the ledger records $4.3079725 estimated from returned usage and $0.9453250 reserved for the three rejected calls, **$5.2532975 against the $10 cap**; reservations are not confirmed charges. Fresh delivered replies took a median 2.67 s current vs. 2.95 s grounded; six real follow-ups per arm took 2.64 s vs. 2.81 s. Timings exclude local engine search and are not end-to-end iPad measurements.
 
 ## Screen fixed before the first model call
 
