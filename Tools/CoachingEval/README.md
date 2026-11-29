@@ -714,3 +714,8 @@ service. `engineAnalysisMilliseconds` records local search overhead separately
 from API latency; cached benchmark prompts must not be presented as proof of
 deployed end-to-end latency. Stockfish and python-chess are GPL-licensed tools;
 deployment/packaging is a separate step.
+
+For an isolated two-position comparison, see the [middlegame active-defense results and reproduction commands](../../docs/reports/2026-11-29-active-defense.md#reproduce-or-inspect).
+`benchmark.priority_transfer` defaults to offline preflight, verifies the original judge
+qualification and control evidence, and requires byte-identical blinded control payloads
+on the new corpus. Only its two held-out positions go to the coach, three times each.
