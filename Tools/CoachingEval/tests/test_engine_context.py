@@ -114,6 +114,22 @@ class EngineContextTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "supplied experiment treatment"):
             _preflight([self.engine_candidate("stockfish-board-facts-v1")], (self.turn,), 1, self.fixture.prices)
 
+    def test_runner_only_sends_checkers_displayed_square_for_board_facts_policy(self):
+        request = json.loads(json.dumps(self.turn.request))
+        request["interaction"]["tentativeMove"] = next(m for m in request["legalMoves"] if m["canonicalMove"] == "b1c3")
+        turn = replace(self.turn, request=request)
+        self.analysis.update(draft="b1c3", proposed=dict(self.analysis["candidates"][0],
+                             line=["b1c3", "e8e7", "c3d5"], notation=["Nc3", "Ke7", "Nd5+"]))
+        self.data["entries"][0]["requestSHA256"] = hashlib.sha256(json.dumps(request, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+        self.save()
+        context = EngineContext(self.path, replace(self.corpus, turns=(turn,)))
+        def sent_prompt(policy):
+            cells = _preflight([self.engine_candidate(policy)], (turn,), 1, self.fixture.prices, engine_context=context)
+            return _base_record(cells[0])["userPrompt"]
+        raw, grounded = sent_prompt("stockfish"), sent_prompt("stockfish-board-facts-v1")
+        self.assertTrue(grounded.startswith(raw))
+        self.assertRegex(grounded[len(raw):], r"check[^\n]*White knight displayed on c3")
+
     def test_plain_candidate_cannot_silently_receive_engine_evidence(self):
         self.save()
         with self.assertRaisesRegex(ValueError, "engine evidence"):
