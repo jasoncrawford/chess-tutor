@@ -1,5 +1,7 @@
 # Main Thread Handoff - 2026-06-27
 
+November 29 transfer check: [both frozen coaches scored 6/6 on the two reserved opening positions](../reports/2026-11-29-priority-transfer.md). Both saw the fork and accepted quiet development. The grounded coach more explicitly invited revision but used “draft” and “fork.” These games are no longer held out. $0.56 incremental, $3.75 of the existing $5 cap. No rollout. Next: fresh middlegames where active defense and retreat are competing plans, then broader regressions.
+
 November 29 compare-first follow-up: [read the matched results and actual coaching examples](../reports/2026-11-29-compare-first.md). Prompt only 19/21 (including a losing queen suggestion overgraded by the judge); raw Stockfish 20/21 (one wrong knight link); Stockfish with board-verified piece facts 21/21, zero severe. All three fork/quiet pairs handled correctly by the last arm. $3.19 of $5 including grading. Freeze `astra-judgment-consequences-v2-low` for transfer and broader regression tests; two transfer games remain sealed. No live change.
 
 November 29 follow-up: [the three-way decision-priority comparison](../reports/2026-11-29-priority-comparison.md) is complete. All three arms scored 17/21 useful. The revised arms avoided the baseline's severe error but both overlooked the knight fork in 3/3 attempts, even with the engine line in the prompt. $3.08 on a $5 cap; no transfer games sent, no deployment. Next: test a compare-before-explaining instruction, then a verified board-level tactical clue.
