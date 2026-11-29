@@ -19,7 +19,8 @@ from Tools.CoachingEval.http_security import SameOriginAuthorizationRedirectHand
 
 class HostedProbe(CoachingDeployment):
     def package(self, destination):
-        bundle = super().package(destination)
+        # This legacy v3 replay uploads text files via REST; it neither needs nor serves a v4 engine.
+        bundle = super().package(destination, grounded=False)
         path = bundle / self.manifest["modelConfiguration"]
         policy = json.loads(path.read_text())
         policy["timeoutSeconds"] = 90

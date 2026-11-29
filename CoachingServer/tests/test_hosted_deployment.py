@@ -1,9 +1,12 @@
 """The deployable bundle, not the full checkout, must run the real server."""
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 import shutil
@@ -15,19 +18,61 @@ SCRIPT = ROOT / "scripts/deploy_coaching_server.py"
 
 
 class HostedDeploymentTests(unittest.TestCase):
+    def offline_package_source(self, temporary, *, bad_archive=False, bad_binary=False):
+        """Exercise the real CLI against a tiny local release with fixture-only digest pins."""
+        directory = Path(temporary)
+        root = directory / "source"
+        for name in ("CoachingServer", "Tools/CoachingEval", "api", "scripts"):
+            shutil.copytree(ROOT / name, root / name, ignore=shutil.ignore_patterns("__pycache__", "tests"))
+        for name in ("requirements.txt", ".python-version", "vercel.json"):
+            shutil.copyfile(ROOT / name, root / name)
+        binary = b"offline engine fixture\n"
+        archive = directory / "fixture.tar"
+        with tarfile.open(archive, "w") as release:
+            for name, data in (("stockfish-ubuntu-x86-64-sse41-popcnt", binary),
+                               ("Copying.txt", b"offline license"), ("AUTHORS", b"offline authors"),
+                               ("src/unrelated", b"not deployable")):
+                member = tarfile.TarInfo("stockfish/" + name)
+                member.size = len(data)
+                release.addfile(member, io.BytesIO(data))
+        release_path = root / "CoachingServer/stockfish-release.json"
+        metadata = json.loads(release_path.read_text())
+        metadata.update(archiveURL=archive.as_uri(),
+                        archiveSHA256="0" * 64 if bad_archive else hashlib.sha256(archive.read_bytes()).hexdigest(),
+                        binarySHA256="0" * 64 if bad_binary else hashlib.sha256(binary).hexdigest())
+        release_path.write_text(json.dumps(metadata))
+        return root / "scripts/deploy_coaching_server.py", {"CHESS_TUTOR_STOCKFISH_ARCHIVE": str(archive)}
+
+    def test_package_rejects_changed_archive_or_executable_without_publishing_a_partial_bundle(self):
+        for field in ("archive", "binary"):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as temporary:
+                bundle = Path(temporary) / "runtime"
+                script, env = self.offline_package_source(temporary, **{"bad_" + field: True})
+                result = subprocess.run([sys.executable, str(script), "--package", str(bundle)],
+                                        env={**os.environ, **env}, capture_output=True, text=True)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn(field, result.stderr.lower())
+                self.assertFalse(bundle.exists())
+
     def test_deploy_creates_private_configuration_without_secrets_in_arguments_or_output(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
+            # The fixture's release URL is a local file: exercise downloading via the manifest
+            # when there is no operator-provided archive, without contacting an external service.
+            script, _ = self.offline_package_source(temporary)
             for name in ("security", "vercel"):
                 shutil.copyfile(ROOT / "CoachingServer/tests/fixtures/setup_command.py", directory / name)
                 (directory / name).chmod(0o755)
             (directory / "keys.json").write_text(json.dumps({"ChessTutor-CoachingEval-OpenAI": "test-openai-key"}))
             environment = {**os.environ, "PATH": str(directory) + os.pathsep + os.environ["PATH"], "SETUP_TEST_STATE": temporary}
-            result = subprocess.run([sys.executable, str(SCRIPT), "--deploy"], cwd=temporary, env=environment, capture_output=True, text=True)
+            environment.pop("CHESS_TUTOR_STOCKFISH_ARCHIVE", None)
+            result = subprocess.run([sys.executable, str(script), "--deploy"], cwd=temporary, env=environment, capture_output=True, text=True)
             self.assertEqual(0, result.returncode, result.stderr)
             keys = json.loads((directory / "keys.json").read_text())
             self.assertGreaterEqual(len(keys["ChessTutor-HostedCoaching-Family"]), 43)
             calls = [json.loads(line) for line in (directory / "calls.jsonl").read_text().splitlines()]
+            deploy, = [call for call in calls if call["command"] == "vercel" and call["args"][0] == "deploy"]
+            self.assertIn("--archive=tgz", deploy["args"])
             argv = json.dumps([call["args"] for call in calls])
             for secret in keys.values():
                 self.assertNotIn(secret, argv)
@@ -38,7 +83,7 @@ class HostedDeploymentTests(unittest.TestCase):
             self.assertIn("https://chess-tutor-coaching.vercel.app", result.stdout)
 
             environment["SETUP_TEST_FAIL"] = "vercel"
-            result = subprocess.run([sys.executable, str(SCRIPT), "--deploy"], cwd=temporary, env=environment, capture_output=True, text=True)
+            result = subprocess.run([sys.executable, str(script), "--deploy"], cwd=temporary, env=environment, capture_output=True, text=True)
             self.assertNotEqual(0, result.returncode)
             self.assertNotIn("test-openai-key", result.stdout + result.stderr)
 
@@ -47,13 +92,21 @@ class HostedDeploymentTests(unittest.TestCase):
         self.assertTrue(SCRIPT.is_file(), "A reproducible deployment command is required")
         with tempfile.TemporaryDirectory() as temporary:
             bundle = Path(temporary) / "runtime"
+            script, archive_env = self.offline_package_source(temporary)
             result = subprocess.run(
-                [sys.executable, str(SCRIPT), "--package", str(bundle)],
-                cwd=temporary, capture_output=True, text=True,
+                [sys.executable, str(script), "--package", str(bundle)],
+                cwd=temporary, env={**os.environ, **archive_env}, capture_output=True, text=True,
             )
             self.assertEqual(0, result.returncode, result.stderr)
             files = {str(path.relative_to(bundle)) for path in bundle.rglob("*") if path.is_file()}
             self.assertIn("api/index.py", files)
+            self.assertIn("CoachingServer/bin/stockfish", files)
+            executable = bundle / "CoachingServer/bin/stockfish"
+            self.assertEqual(b"offline engine fixture\n", executable.read_bytes())
+            self.assertTrue(os.access(executable, os.X_OK))
+            self.assertEqual(b"offline license", (executable.parent / "Copying.txt").read_bytes())
+            self.assertEqual(b"offline authors", (executable.parent / "AUTHORS").read_bytes())
+            self.assertFalse(any("unrelated" in name or name.endswith((".tar", ".jsonl")) for name in files))
             self.assertNotIn(".env", files)
             self.assertFalse(any("tests/" in name or name.startswith(("ChessTutor/", ".coaching-eval/", ".git/", ".venv/")) for name in files))
             self.assertLess(sum(path.stat().st_size for path in bundle.rglob("*") if path.is_file()), 1_000_000)

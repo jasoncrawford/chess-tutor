@@ -1,0 +1,9 @@
+{
+  "version": "Stockfish 18",
+  "archiveURL": "https://github.com/official-stockfish/Stockfish/releases/download/sf_18/stockfish-ubuntu-x86-64-sse41-popcnt.tar",
+  "archiveSHA256": "dea5016a6d9ab705e5697b093d882fca4677d84d8828f470ee33e76de33cf962",
+  "binaryMember": "stockfish/stockfish-ubuntu-x86-64-sse41-popcnt",
+  "binarySHA256": "f89b3b35c0588ff88582c3cdbd64bceafc2b71692d3977e1ed7be93871827369",
+  "license": "GPL-3.0-or-later; see bin/Copying.txt and bin/AUTHORS",
+  "correspondingSource": "The unmodified upstream archive above includes the matching src/ and scripts/. See also https://github.com/official-stockfish/Stockfish/tree/sf_18"
+}

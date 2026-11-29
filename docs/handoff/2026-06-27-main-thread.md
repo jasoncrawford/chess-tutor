@@ -1,5 +1,13 @@
 # Main Thread Handoff - 2026-06-27
 
+November 29, family rollout: the family HTTPS origin now serves the same grounded
+v4 candidate as the earlier simulator preview. A production hint returned two
+tappable references and a legal e2–e4 arrow; the legacy v3 request also passed.
+No engine, API key or Mac server is needed on the iPad. For packaging, updating
+the physical device, and collecting a game's trace, see the
+[family runbook](../hosted-coaching-server.md). The earlier simulator-only
+status below records the experiment before rollout.
+
 November 29, final coaching screen: [results, remaining limitations, and play-test instructions](../reports/2026-11-29-interaction-and-endgames.md). The grounded coach delivered 63/63 fresh replies. Blind useful counts: tactics 21/21 vs. 17/21, matched middlegames 6/6 vs. 1/6, endgames 24/24 both. Its only severe flag was a judge misreading an arrow the app relocates to the staged knight. Use `./scripts/run_hosted_coaching_dev.sh --grounded-preview` to try it; ordinary launches and the family iPad are unchanged. Play-test before more prompt tuning or deployment.
 
 November 29 middlegame transfer: [active defense vs. sound retreat](../reports/2026-11-29-active-defense.md). Grounded coach 6/6 useful vs. current 1/6 on two matched Sicilian positions; it invited the active jump and approved the retreat on the right boards in all three repetitions. Independent legal replay also exposed a misleading queen-capture warning from the current coach. $0.61 incremental; $4.36 cumulative of $5. Both middlegames have now been used. Keep the candidate frozen for broader regressions; no deployment.
