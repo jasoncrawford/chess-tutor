@@ -16,6 +16,33 @@ from Tools.CoachingEval.benchmark.runner import preview_prompts
 
 
 class VisualBenchmarkTests(unittest.TestCase):
+    def test_discovery_screen_finds_optional_target_links_and_preserves_real_demonstrations(self):
+        def cell(case, label, runs, visuals, expects):
+            return dict(cellID=label, caseID=case, configurationID="coach", mechanicalValidation={"valid": True},
+                        parsedTurn=dict(message=runs, visuals=visuals, expects=expects))
+
+        bishop = dict(type="piece", text="your bishop", square="c4")
+        attacker = dict(type="piece", text="the rook", square="b8")
+        target = dict(type="piece", text="the black queen", square="e6")
+        plain = dict(type="text", text=" attacks your bishop. Try a capture with it.")
+        arrow = dict(type="move", **{"from": "b1", "to": "d2"})
+        rows = [
+            cell("p07-defended-piece-answer", "linked even without an arrow", [target, plain], [], "stageMove"),
+            cell("p07-defended-piece-answer", "explanatory arrow touches target", [bishop],
+                 [dict(type="attack", **{"from": "e6", "to": "c4"})], "stageMove"),
+            cell("p07-defended-piece-answer", "plain attacker is fine", [dict(type="text", text="The queen attacks "), bishop], [], "stageMove"),
+            cell("v03-source-hint", "rook clue", [attacker], [], "findEndangeredPiece"),
+            cell("v03-source-hint", "skips first clue", [attacker], [], "stageMove"),
+            cell("v02-threat-2", "square reveals answer", [dict(type="square", text="there", square="b1")], [], "findEndangeredPiece"),
+            cell("v02-threat-3", "learner already found it", [dict(type="piece", text="your knight", square="b1")], [arrow], "stageMove"),
+            cell("v04-move-hint", "requested demonstration", [dict(type="piece", text="your pawn", square="e2")],
+                 [dict(type="move", **{"from": "e2", "to": "e4"})], "stageMove"),
+        ]
+        stats = VisualMetrics.summarize(rows)["coach"]
+        self.assertEqual({"linked even without an arrow", "explanatory arrow touches target",
+                          "square reveals answer"}, set(stats.get("protectedTargetCueCells", [])))
+        self.assertEqual(["skips first clue"], stats.get("skippedFirstClueCells", []))
+
     def test_pairwise_controls_are_blinded_and_attached_only_to_their_response(self):
         root = Path(__file__).resolve().parents[3]
         request = json.loads((root / "Tools/CoachingEval/fixtures/visual-coaching-validation-v1.json").read_text())["requests"]["staged"]
@@ -105,6 +132,15 @@ class VisualBenchmarkTests(unittest.TestCase):
         self.assertEqual([row["cellID"]], VisualMetrics.missing_move_arrows([row], {"v05-draft-revision"}))
         row["parsedTurn"]["visuals"] = [dict(type="move", **{"from": "g1", "to": "f3"})]
         self.assertEqual([], VisualMetrics.missing_move_arrows([row], {"v05-draft-revision"}))
+
+    def test_requested_revision_arrow_does_not_excuse_losing_draft_controls(self):
+        move = {"type": "move", "from": "g1", "to": "f3"}
+        rows = [dict(caseID=case, cellID=cell, configurationID="coach", mechanicalValidation={"valid": True},
+                     parsedTurn=dict(message=[dict(type="text", text="Try this move.")], visuals=[move], expects=mode))
+                for case, cell, mode in [("v04-move-hint", "no draft", "stageMove"),
+                                         ("v05-draft-revision", "draft preserved", "chooseWhetherToPlay"),
+                                         ("v05-draft-revision", "lost revision control", "stageMove")]]
+        self.assertEqual(["lost revision control"], VisualMetrics.summarize(rows)["coach"].get("draftRevisionModeChangedCells", []))
 
     def test_visual_export_is_free_paid_calls_require_cap_and_saved_run_is_not_replayed(self):
         root = Path(__file__).resolve().parents[3]
