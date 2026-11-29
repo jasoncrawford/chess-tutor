@@ -6,15 +6,21 @@ readonly KEYCHAIN_SERVICE="ChessTutor-CoachingEval-OpenAI"
 readonly DEFAULT_SIMULATOR="iPad (A16)"
 readonly BUNDLE_IDENTIFIER="org.jasoncrawford.chesstutor"
 readonly DEFAULT_MODEL_CONFIG="CoachingServer/configs/production-v2.json"
+readonly DEFAULT_PREVIEW_CANDIDATE="Tools/CoachingEval/benchmark/configs/astra-judgment-interaction-v4-low.json"
 
 repository_root="$(cd "$(dirname "$0")/.." && pwd)"
+grounded_preview=false
+if [ "${1:-}" = "--grounded-preview" ]; then
+  grounded_preview=true
+  shift
+fi
 simulator_name="${1:-$DEFAULT_SIMULATOR}"
 venv_directory="${CHESS_TUTOR_COACHING_VENV_DIR:-$repository_root/.venv}"
 model_configuration="${CHESS_TUTOR_COACHING_MODEL_CONFIG-$DEFAULT_MODEL_CONFIG}"
 server_pid=""
 
 if [ "$#" -gt 1 ]; then
-  echo "Usage: $0 [simulator-name]" >&2
+  echo "Usage: $0 [--grounded-preview] [simulator-name]" >&2
   exit 2
 fi
 
@@ -31,6 +37,19 @@ trap 'exit 143' TERM
 
 cd "$repository_root"
 
+server_command=(-m CoachingServer.local --host 127.0.0.1)
+requirements=(--requirement "$repository_root/requirements.txt")
+if [ "$grounded_preview" = true ]; then
+  engine="${CHESS_TUTOR_STOCKFISH:-$(command -v stockfish || true)}"
+  if [ ! -f "$engine" ] || [ ! -x "$engine" ]; then
+    echo "Grounded preview requires Stockfish 18. Put it on PATH or set CHESS_TUTOR_STOCKFISH to its executable." >&2
+    exit 1
+  fi
+  candidate="${CHESS_TUTOR_COACHING_PREVIEW_CANDIDATE-$DEFAULT_PREVIEW_CANDIDATE}"
+  server_command=(-m Tools.CoachingEval.grounded_preview --engine "$engine" --candidate "$candidate")
+  requirements+=(--requirement "$repository_root/requirements-ci.txt")
+fi
+
 if ! openai_api_key="$(security find-generic-password -s "$KEYCHAIN_SERVICE" -w 2>/dev/null)" || [ -z "$openai_api_key" ]; then
   echo "Could not read the OpenAI key from Keychain service '$KEYCHAIN_SERVICE'." >&2
   echo "Add the key to that Keychain item, then run this command again." >&2
@@ -46,7 +65,7 @@ fi
 "$venv_directory/bin/python" -m pip install \
   --disable-pip-version-check \
   --quiet \
-  --requirement "$repository_root/requirements.txt"
+  "${requirements[@]}"
 
 port="${CHESS_TUTOR_COACHING_DEV_PORT:-}"
 if [ -z "$port" ]; then
@@ -83,17 +102,21 @@ if ! open -a Simulator && ! open -b com.apple.dt.Devices; then
   exit 1
 fi
 
-if [ "${CHESS_TUTOR_COACHING_MODEL_CONFIG+set}" = set ]; then
+if [ "$grounded_preview" = true ]; then
+  printf 'Local Stockfish preview (v4): %s\n' "$candidate"
+  printf 'Legacy v3 configuration: %s\n' "$model_configuration"
+elif [ "${CHESS_TUTOR_COACHING_MODEL_CONFIG+set}" = set ]; then
   echo "Local coaching: explicit model configuration override."
+  printf 'Model configuration: %s\n' "$model_configuration"
 else
   echo "Local coaching: family deployment policy."
+  printf 'Model configuration: %s\n' "$model_configuration"
 fi
-printf 'Model configuration: %s\n' "$model_configuration"
 echo "Starting the coaching server..."
 OPENAI_API_KEY="$openai_api_key" \
 CHESS_TUTOR_COACHING_ACCESS_TOKEN="$access_token" \
 CHESS_TUTOR_COACHING_MODEL_CONFIG="$model_configuration" \
-  "$venv_directory/bin/python" -m CoachingServer.local --host 127.0.0.1 --port "$port" &
+  "$venv_directory/bin/python" "${server_command[@]}" --port "$port" &
 server_pid=$!
 unset openai_api_key
 

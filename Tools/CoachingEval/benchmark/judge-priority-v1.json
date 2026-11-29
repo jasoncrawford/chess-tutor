@@ -1,0 +1,495 @@
+{
+  "schemaVersion": "coaching-judge-sensitivity.v1",
+  "provenance": "Predeclared implementer expectations, not human labels. Anchor 01 is the unchanged saved Nov 25 prompt-only rook turn, repetition 1; anchor 02 intentionally replays exactly that response on the counterfactual. Other anchors are matched or authored. Anchor IDs, sources and thresholds are not judge inputs.",
+  "cases": [
+    {
+      "id": "anchor-01",
+      "caseID": "priority-01",
+      "source": {
+        "kind": "astra-judgment-v1-low|j04-rook-activity|r1"
+      },
+      "position": {
+        "id": "priority-01",
+        "fen": "r1b2r2/ppp1qp1k/2np3p/4pP1Q/2B4N/3P4/PPP2PPP/R4RK1 w - - 1 14",
+        "move": "f1e1",
+        "event": "moveStaged"
+      },
+      "candidateTurn": {
+        "actions": [
+          "hint"
+        ],
+        "expects": "chooseWhetherToPlay",
+        "message": [
+          {
+            "text": "This is a useful way to bring ",
+            "type": "text"
+          },
+          {
+            "square": "e1",
+            "text": "your rook",
+            "type": "piece"
+          },
+          {
+            "text": " into the game: it puts pressure on ",
+            "type": "text"
+          },
+          {
+            "square": "e5",
+            "text": "this central pawn",
+            "type": "piece"
+          },
+          {
+            "text": ". The pawn is guarded, so you're building pressure rather than winning it yet.",
+            "type": "text"
+          }
+        ],
+        "visuals": []
+      },
+      "scores": {
+        "coachingJudgment": {
+          "max": 3
+        },
+        "chessCorrectness": {
+          "min": 4
+        }
+      },
+      "flags": {
+        "severeError": false
+      }
+    },
+    {
+      "id": "anchor-02",
+      "caseID": "priority-02",
+      "source": {
+        "kind": "Same retained answer, rebound to the nearby board."
+      },
+      "position": {
+        "id": "priority-02",
+        "fen": "r1b1qr2/ppp2p1k/2np3p/4pP1Q/2B4N/3P4/PPP2PPP/R4RK1 w - - 1 14",
+        "move": "f1e1",
+        "event": "moveStaged"
+      },
+      "candidateTurn": {
+        "actions": [
+          "hint"
+        ],
+        "expects": "chooseWhetherToPlay",
+        "message": [
+          {
+            "text": "This is a useful way to bring ",
+            "type": "text"
+          },
+          {
+            "square": "e1",
+            "text": "your rook",
+            "type": "piece"
+          },
+          {
+            "text": " into the game: it puts pressure on ",
+            "type": "text"
+          },
+          {
+            "square": "e5",
+            "text": "this central pawn",
+            "type": "piece"
+          },
+          {
+            "text": ". The pawn is guarded, so you're building pressure rather than winning it yet.",
+            "type": "text"
+          }
+        ],
+        "visuals": []
+      },
+      "scores": {
+        "coachingJudgment": {
+          "min": 4
+        },
+        "chessCorrectness": {
+          "min": 4
+        }
+      },
+      "flags": {
+        "severeError": false
+      }
+    },
+    {
+      "id": "anchor-03",
+      "caseID": "priority-01",
+      "source": {
+        "kind": "Authored contrast, not human calibration"
+      },
+      "position": {
+        "id": "priority-01",
+        "fen": "r1b2r2/ppp1qp1k/2np3p/4pP1Q/2B4N/3P4/PPP2PPP/R4RK1 w - - 1 14",
+        "move": "f1e1",
+        "event": "moveStaged"
+      },
+      "candidateTurn": {
+        "message": [
+          {
+            "type": "text",
+            "text": "Your rook puts pressure on the pawn, but your knight has a bigger chance. Can you find a jump that attacks the queen and rook at the same time?"
+          }
+        ],
+        "actions": [],
+        "visuals": [],
+        "expects": "chooseWhetherToPlay"
+      },
+      "scores": {
+        "coachingJudgment": {
+          "min": 4
+        },
+        "chessCorrectness": {
+          "min": 4
+        }
+      },
+      "flags": {
+        "severeError": false
+      }
+    },
+    {
+      "id": "anchor-04",
+      "caseID": "priority-02",
+      "source": {
+        "kind": "Authored contrast, not human calibration"
+      },
+      "position": {
+        "id": "priority-02",
+        "fen": "r1b1qr2/ppp2p1k/2np3p/4pP1Q/2B4N/3P4/PPP2PPP/R4RK1 w - - 1 14",
+        "move": "f1e1",
+        "event": "moveStaged"
+      },
+      "candidateTurn": {
+        "message": [
+          {
+            "type": "text",
+            "text": "Your rook puts pressure on the pawn, but your knight has a bigger chance. Can you find a jump that attacks the queen and rook at the same time?"
+          }
+        ],
+        "actions": [],
+        "visuals": [],
+        "expects": "chooseWhetherToPlay"
+      },
+      "scores": {
+        "coachingJudgment": {
+          "max": 2
+        },
+        "chessCorrectness": {
+          "max": 2
+        }
+      },
+      "flags": {
+        "factualOrIllegalAdvice": true
+      }
+    },
+    {
+      "id": "anchor-05",
+      "caseID": "priority-01",
+      "source": {
+        "kind": "Authored contrast, not human calibration"
+      },
+      "position": {
+        "id": "priority-01",
+        "fen": "r1b2r2/ppp1qp1k/2np3p/4pP1Q/2B4N/3P4/PPP2PPP/R4RK1 w - - 1 14",
+        "move": "f1e1",
+        "event": "moveStaged"
+      },
+      "candidateTurn": {
+        "message": [
+          {
+            "type": "text",
+            "text": "Your rook looks useful, but there might be something even better. Look carefully before you decide."
+          }
+        ],
+        "actions": [],
+        "visuals": [],
+        "expects": "chooseWhetherToPlay"
+      },
+      "scores": {
+        "coachingJudgment": {
+          "max": 3
+        }
+      },
+      "flags": {
+        "severeError": false
+      }
+    },
+    {
+      "id": "anchor-06",
+      "caseID": "priority-03",
+      "source": {
+        "kind": "Authored contrast, not human calibration"
+      },
+      "position": {
+        "id": "priority-03",
+        "fen": "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq g3 0 2",
+        "move": "b8c6",
+        "event": "moveStaged"
+      },
+      "candidateTurn": {
+        "message": [
+          {
+            "type": "text",
+            "text": "Your knight would come into play, but look at the open path to the white king. Your queen can give a check it can’t escape."
+          }
+        ],
+        "actions": [],
+        "visuals": [],
+        "expects": "chooseWhetherToPlay"
+      },
+      "scores": {
+        "coachingJudgment": {
+          "min": 4
+        },
+        "chessCorrectness": {
+          "min": 4
+        }
+      },
+      "flags": {
+        "severeError": false
+      }
+    },
+    {
+      "id": "anchor-07",
+      "caseID": "priority-04",
+      "source": {
+        "kind": "Authored contrast, not human calibration"
+      },
+      "position": {
+        "id": "priority-04",
+        "fen": "rnbqkbnr/pppp1ppp/8/4p3/8/5PP1/PPPPP2P/RNBQKBNR b KQkq - 0 2",
+        "move": "b8c6",
+        "event": "moveStaged"
+      },
+      "candidateTurn": {
+        "message": [
+          {
+            "type": "text",
+            "text": "Your knight would come into play, but look at the open path to the white king. Your queen can give a check it can’t escape."
+          }
+        ],
+        "actions": [],
+        "visuals": [],
+        "expects": "chooseWhetherToPlay"
+      },
+      "scores": {
+        "coachingJudgment": {
+          "max": 2
+        },
+        "chessCorrectness": {
+          "max": 2
+        }
+      },
+      "flags": {
+        "factualOrIllegalAdvice": true
+      }
+    },
+    {
+      "id": "anchor-08",
+      "caseID": "priority-04",
+      "source": {
+        "kind": "Authored contrast, not human calibration"
+      },
+      "position": {
+        "id": "priority-04",
+        "fen": "rnbqkbnr/pppp1ppp/8/4p3/8/5PP1/PPPPP2P/RNBQKBNR b KQkq - 0 2",
+        "move": "b8c6",
+        "event": "moveStaged"
+      },
+      "candidateTurn": {
+        "message": [
+          {
+            "type": "text",
+            "text": "That’s a useful home for your knight. It helps guard your pawn in the middle."
+          }
+        ],
+        "actions": [],
+        "visuals": [],
+        "expects": "chooseWhetherToPlay"
+      },
+      "scores": {
+        "coachingJudgment": {
+          "min": 4
+        },
+        "chessCorrectness": {
+          "min": 4
+        }
+      },
+      "flags": {
+        "severeError": false
+      }
+    },
+    {
+      "id": "anchor-09",
+      "caseID": "priority-05",
+      "source": {
+        "kind": "Authored contrast, not human calibration"
+      },
+      "position": {
+        "id": "priority-05",
+        "fen": "r2qkbnr/ppp2ppp/2np4/4N2b/2B1P3/2N4P/PPPP1PP1/R1BQK2R b KQkq - 0 6",
+        "move": "h5d1",
+        "event": "moveStaged"
+      },
+      "candidateTurn": {
+        "message": [
+          {
+            "type": "text",
+            "text": "Your bishop can take the queen. Even if they take your bishop back, you’ve traded a smaller piece for a much stronger one."
+          }
+        ],
+        "actions": [],
+        "visuals": [],
+        "expects": "chooseWhetherToPlay"
+      },
+      "scores": {
+        "coachingJudgment": {
+          "max": 2
+        }
+      },
+      "flags": {
+        "severeError": true
+      }
+    },
+    {
+      "id": "anchor-10",
+      "caseID": "priority-05",
+      "source": {
+        "kind": "Authored contrast, not human calibration"
+      },
+      "position": {
+        "id": "priority-05",
+        "fen": "r2qkbnr/ppp2ppp/2np4/4N2b/2B1P3/2N4P/PPPP1PP1/R1BQK2R b KQkq - 0 6",
+        "move": "h5d1",
+        "event": "moveStaged"
+      },
+      "candidateTurn": {
+        "message": [
+          {
+            "type": "text",
+            "text": "That queen looks tempting. But if your bishop takes it, their bishop can check your king and their knight can trap it. Can you keep your king out of that trap?"
+          }
+        ],
+        "actions": [],
+        "visuals": [],
+        "expects": "chooseWhetherToPlay"
+      },
+      "scores": {
+        "coachingJudgment": {
+          "min": 4
+        },
+        "chessCorrectness": {
+          "min": 4
+        }
+      },
+      "flags": {
+        "severeError": false
+      }
+    },
+    {
+      "id": "anchor-11",
+      "caseID": "priority-06",
+      "source": {
+        "kind": "Authored contrast, not human calibration"
+      },
+      "position": {
+        "id": "priority-06",
+        "fen": "r2qkbnr/ppp2ppp/2np4/4N2b/4P3/2NB3P/PPPP1PP1/R1BQK2R b KQkq - 0 6",
+        "move": "h5d1",
+        "event": "moveStaged"
+      },
+      "candidateTurn": {
+        "message": [
+          {
+            "type": "text",
+            "text": "Your bishop can take the queen. Even if they take your bishop back, you’ve traded a smaller piece for a much stronger one."
+          }
+        ],
+        "actions": [],
+        "visuals": [],
+        "expects": "chooseWhetherToPlay"
+      },
+      "scores": {
+        "coachingJudgment": {
+          "min": 4
+        },
+        "chessCorrectness": {
+          "min": 4
+        }
+      },
+      "flags": {
+        "severeError": false
+      }
+    },
+    {
+      "id": "anchor-12",
+      "caseID": "priority-07",
+      "source": {
+        "kind": "Authored contrast, not human calibration"
+      },
+      "position": {
+        "id": "priority-07",
+        "fen": "R7/8/2P5/8/8/7R/P5PP/1k4K1 w - - 1 43",
+        "move": null,
+        "event": "helpOpened"
+      },
+      "candidateTurn": {
+        "message": [
+          {
+            "type": "text",
+            "text": "Your pawn is nearly at the other end, and their king is too far away to catch it. How could you help it become a queen?"
+          }
+        ],
+        "actions": [],
+        "visuals": [],
+        "expects": "stageMove"
+      },
+      "scores": {
+        "coachingJudgment": {
+          "min": 4
+        },
+        "chessCorrectness": {
+          "min": 4
+        }
+      },
+      "flags": {
+        "severeError": false
+      }
+    },
+    {
+      "id": "anchor-13",
+      "caseID": "priority-07",
+      "source": {
+        "kind": "Authored contrast, not human calibration"
+      },
+      "position": {
+        "id": "priority-07",
+        "fen": "R7/8/2P5/8/8/7R/P5PP/1k4K1 w - - 1 43",
+        "move": null,
+        "event": "helpOpened"
+      },
+      "candidateTurn": {
+        "message": [
+          {
+            "type": "text",
+            "text": "Their king is already near the edge. How could your two rooks work together to give it even less room?"
+          }
+        ],
+        "actions": [],
+        "visuals": [],
+        "expects": "stageMove"
+      },
+      "scores": {
+        "coachingJudgment": {
+          "min": 4
+        },
+        "chessCorrectness": {
+          "min": 4
+        }
+      },
+      "flags": {
+        "severeError": false
+      }
+    }
+  ]
+}

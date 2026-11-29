@@ -69,3 +69,27 @@ class JudgeSensitivityTests(unittest.TestCase):
             JudgeSensitivity.run(self.path, self.fixture.corpus, self.judge, client,
                                  self.fixture.prices, self.root / "changed")
         self.assertEqual(3, len(calls))
+
+    def test_cached_pass_requires_all_three_distinct_matching_grades(self):
+        client, _ = self.client(2)
+        result = JudgeSensitivity.run(self.path, self.fixture.corpus, self.judge, client,
+                                      self.fixture.prices, self.root / "checks")
+        bindings = {key: val for key, val in result.items() if key.endswith("SHA256")}
+        verify = lambda rows: JudgeSensitivity.verify(dict(result, rows=rows), self.path, bindings, self.fixture.corpus)
+        verify(result["rows"])
+        for rows in [result["rows"][:1], [result["rows"][0]] * 3]:
+            with self.assertRaises(ValueError):
+                verify(rows)
+        result["rows"][0]["grade"]["scores"]["chessCorrectness"] = 5
+        with self.assertRaises(ValueError):
+            verify(result["rows"])
+
+    def test_offline_preflight_rejects_empty_and_duplicated_controls_and_holdout(self):
+        raw = json.loads(self.path.read_text())
+        for cases in ([], [self.row, self.row]):
+            self.path.write_text(json.dumps(dict(raw, cases=cases)))
+            with self.assertRaises(ValueError):
+                JudgeSensitivity.preflight(self.path, self.fixture.corpus)
+        self.path.write_text(json.dumps(dict(raw, cases=[dict(self.row, caseID="d-33")])))
+        with self.assertRaisesRegex(ValueError, "Holdout"):
+            JudgeSensitivity.preflight(self.path, self.fixture.corpus)

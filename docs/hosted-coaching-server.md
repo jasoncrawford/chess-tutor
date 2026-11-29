@@ -64,6 +64,40 @@ Simulator, pass its name as the only argument:
 ./scripts/run_hosted_coaching_dev.sh "ChessTutor Coaching Smoke"
 ```
 
+### Opt-in grounded coach play-test (Simulator only)
+
+With Stockfish **18** available on the Mac and the same Keychain item configured, run:
+
+```bash
+./scripts/run_hosted_coaching_dev.sh --grounded-preview "ChessTutor Coaching Smoke"
+```
+
+Omit the Simulator name to use `iPad (A16)`. If Stockfish is not on `PATH`, set
+`CHESS_TUTOR_STOCKFISH` to its executable path. The launcher installs the pinned
+Python chess dependency in the local virtual environment, not on the iPad.
+Open Help during a practice game. **Model replies use the configured provider
+and incur normal API charges**; starting the server and analyzing a board with
+Stockfish do not. Ctrl-C ends the session. Running the launcher again without
+`--grounded-preview` restores the regular local coach.
+
+Only the authenticated loopback server's **v4** route changes. It loads the
+hash-checked benchmark candidate `astra-judgment-interaction-v4-low`; an
+intentional successor can be selected by setting
+`CHESS_TUTOR_COACHING_PREVIEW_CANDIDATE` to its benchmark **candidate JSON**,
+not its model JSON. The launcher prints the candidate and engine hashes. V3
+continues to use the ordinary legacy configuration. Nothing is deployed.
+
+Legal positions use the benchmark's compiler, 200,000-node Stockfish searches
+(one thread, 64 MiB hash, three root candidates), and board-verified prompt
+facts. The preview refuses a second simultaneous analysis. If a search fails
+or the combined searches exceed eight seconds, the app receives an error, no
+model call is made, and the preview must be restarted. One native-only case differs from the benchmark: for an
+unplayable draft that exposes the mover's king, the server verifies the move,
+displayed pieces and attacking piece against the board, then supplies the
+check fact **without** trying to score an illegal move.
+
+### Running the standard server directly
+
 For lower-level server work, copy `.env.example` into your preferred local
 secret manager or export both variables in the shell. Use a long random value
 for `CHESS_TUTOR_COACHING_ACCESS_TOKEN`, then run:

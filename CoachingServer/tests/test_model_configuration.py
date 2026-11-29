@@ -122,6 +122,16 @@ class HostedModelConfigurationTests(unittest.TestCase):
         self.assertEqual(1, configuration.maximum_attempts)
         self.assertEqual("tutor-v13", configuration.prompt_version)
 
+    def test_visual_delivery_policy_is_versioned_and_not_available_for_plain_turns(self):
+        v2 = dict(self.configuration, schemaVersion="hosted-coaching-model.v2",
+                  deliveryPolicy="visual-interaction-v1")
+        with self.assertRaisesRegex(ValueError, "visual"):
+            HostedModelConfiguration.load(self.dump(v2), self.root)
+        with self.assertRaisesRegex(ValueError, "delivery policy"):
+            HostedModelConfiguration.load(self.dump(dict(v2, deliveryPolicy="guess")), self.root)
+        with self.assertRaisesRegex(ValueError, "fields"):
+            HostedModelConfiguration.load(self.dump(dict(self.configuration, deliveryPolicy="visual-interaction-v1")), self.root)
+
 
 if __name__ == "__main__":
     unittest.main()

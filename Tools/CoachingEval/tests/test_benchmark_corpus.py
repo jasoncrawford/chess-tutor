@@ -94,6 +94,18 @@ class BenchmarkCorpusTests(unittest.TestCase):
         self.assertEqual(8, len(corpus.select()))
         self.assertEqual(corpus.select(), corpus.select(include_holdout=True))
 
+    def test_priority_regression_excludes_both_transfer_games(self):
+        self.cases = self.cases[:7] + self.cases[32:34]
+        self.write("coaching-quality-priority-manifest.v1")
+        corpus = load_corpus(self.root)
+        self.assertTrue(corpus.is_regression)
+        self.assertEqual(7, len(corpus.select()))
+        self.assertEqual(9, len(corpus.select(include_holdout=True)))
+        self.cases[-1]["split"] = "development"
+        self.write("coaching-quality-priority-manifest.v1")
+        with self.assertRaises(ValueError):
+            load_corpus(self.root)
+
     def test_regression_schema_does_not_weaken_frozen_inventory_or_allow_holdout(self):
         self.cases = self.cases[:8]
         self.write()
@@ -158,6 +170,22 @@ class BenchmarkCorpusTests(unittest.TestCase):
         self.assertEqual(14, len(load_corpus(self.root).select()))
         self.cases.pop()
         self.write("coaching-quality-experience-regression-manifest.v5")
+        with self.assertRaises(ValueError):
+            load_corpus(self.root)
+
+    def test_judgment_suite_requires_twelve_independent_development_cases(self):
+        self.cases = self.cases[:12]
+        schema = "coaching-quality-judgment-regression-manifest.v1"
+        for version in (1, 2):
+            self.write(f"coaching-quality-judgment-regression-manifest.v{version}")
+            self.assertEqual(12, len(load_corpus(self.root).select()))
+        self.cases[0]["split"] = "holdout"
+        self.write(schema)
+        with self.assertRaises(ValueError):
+            load_corpus(self.root)
+        self.cases[0]["split"] = "development"
+        self.cases.pop()
+        self.write(schema)
         with self.assertRaises(ValueError):
             load_corpus(self.root)
 

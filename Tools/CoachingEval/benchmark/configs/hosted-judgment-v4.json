@@ -1,0 +1,18 @@
+{
+  "conversationReuse": true,
+  "deliveryPolicy": "visual-interaction-v1",
+  "initialReasoningEffort": "low",
+  "maximumAttempts": 1,
+  "maximumOutputTokens": 2048,
+  "model": "gpt-6-astra",
+  "provider": "openai-responses-v1",
+  "responseContract": "chess-native-v14",
+  "schemaVersion": "hosted-coaching-model.v2",
+  "simpleFollowUpReasoningEffort": "low",
+  "store": true,
+  "systemPromptPath": "Tools/CoachingEval/prompts/tutor-v14-judgment-v3.md",
+  "systemPromptSHA256": "e7fd17d227be6e48b5e998f7e563bbf9aee70ab5702e058136b71820741aa06f",
+  "tacticalFollowUpReasoningEffort": "low",
+  "timeoutSeconds": 60,
+  "userPromptGenerator": "chess-visual-grounded-v1"
+}

@@ -16,20 +16,50 @@ from Tools.CoachingEval.visual_response import VisualResponseContract
 
 class JudgeSensitivity:
     @classmethod
-    def run(cls, controls_path, corpus, judge, client, prices, destination):
-        destination = Path(destination)
-        if destination.exists():
-            raise FileExistsError("Refusing to overwrite judge sensitivity evidence")
+    def verify(cls, result, controls_path, bindings, corpus):
+        """A cached pass must contain every bound control grade, not just a green summary."""
+        document, _, digest = cls.preflight(controls_path, corpus)
+        controls = {row["id"]: row for row in document["cases"]}
+        expected = {(key, rep) for key in controls for rep in range(1, 4)}
+        rows = result.get("rows", [])
+        if (result.get("schemaVersion") != "coaching-judge-sensitivity-result.v1"
+                or result.get("passed") is not True or result.get("repetitions") != 3
+                or any(result.get(k) != v for k, v in bindings.items())
+                or result.get("controlsSHA256") != digest or result.get("corpusSHA256") != corpus.sha256
+                or not isinstance(rows, list) or len(rows) != len(expected)):
+            raise ValueError("Sensitivity evidence is failed or incompatible")
+        seen = set()
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ValueError("Invalid sensitivity grade row")
+            key = row.get("id"), row.get("repetition")
+            if (type(key[1]) is not int or key not in expected or key in seen or row.get("passed") is not True
+                    or not cls._matches(controls[key[0]], validate_absolute(row.get("grade")))):
+                raise ValueError("Incomplete or mismatched sensitivity grades")
+            seen.add(key)
+
+    @classmethod
+    def preflight(cls, controls_path, corpus):
+        """Load the whole frozen control set and build exactly the payloads used by the live judge."""
         control_bytes = Path(controls_path).read_bytes()
         controls = json.loads(control_bytes)
         if (set(controls) != {"schemaVersion", "provenance", "cases"}
                 or controls["schemaVersion"] != "coaching-judge-sensitivity.v1"
+                or not controls["provenance"]
                 or not isinstance(controls["cases"], list) or not controls["cases"]):
             raise ValueError("Invalid judge sensitivity controls")
         cases = controls["cases"]
         if len({row["id"] for row in cases}) != len(cases):
             raise ValueError("Duplicate sensitivity IDs")
-        payloads = [cls._payload(row, corpus) for row in cases]
+        return controls, [cls._payload(row, corpus) for row in cases], hashlib.sha256(control_bytes).hexdigest()
+
+    @classmethod
+    def run(cls, controls_path, corpus, judge, client, prices, destination):
+        destination = Path(destination)
+        if destination.exists():
+            raise FileExistsError("Refusing to overwrite judge sensitivity evidence")
+        controls, payloads, digest = cls.preflight(controls_path, corpus)
+        cases = controls["cases"]
         destination.mkdir(parents=True)
         rows = []
         for repetition in range(1, 4):
@@ -44,7 +74,7 @@ class JudgeSensitivity:
                     os.fsync(file.fileno())
                 rows.append(row)
         result = dict(schemaVersion="coaching-judge-sensitivity-result.v1", passed=all(r["passed"] for r in rows),
-                      controlsSHA256=hashlib.sha256(control_bytes).hexdigest(), corpusSHA256=corpus.sha256,
+                      controlsSHA256=digest, corpusSHA256=corpus.sha256,
                       judgeConfigurationSHA256=judge.sha256, judgePromptSHA256=judge.system_prompt_sha256,
                       repetitions=3, provenance=controls["provenance"], rows=rows)
         (destination / "result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
@@ -57,6 +87,8 @@ class JudgeSensitivity:
         turn = corpus.by_id().get(row["caseID"])
         if turn is None:
             raise ValueError("Unknown sensitivity case")
+        if turn.split != "development":
+            raise ValueError("Holdout cases cannot be used to tune judge sensitivity")
         request = turn.request
         interaction = request["interaction"]
         staged = interaction.get("tentativeMove")

@@ -175,7 +175,7 @@ def create_application(
     return application
 
 
-def create_environment_application():
+def create_environment_application(*, visual_configuration=None, visual_enricher=None):
     api_key = _required_environment("OPENAI_API_KEY")
     access_token = _required_environment("CHESS_TUTOR_COACHING_ACCESS_TOKEN")
     root = Path(__file__).resolve().parents[1]
@@ -184,12 +184,14 @@ def create_environment_application():
         "CoachingServer/configs/production-v1.json",
     )
     configuration = HostedModelConfiguration.load(configuration_path, root)
-    visual_configuration = HostedModelConfiguration.load(os.environ.get(
-        "CHESS_TUTOR_COACHING_VISUAL_MODEL_CONFIG", "CoachingServer/configs/visual-v5.json"), root)
+    if visual_configuration is None:
+        visual_configuration = HostedModelConfiguration.load(os.environ.get(
+            "CHESS_TUTOR_COACHING_VISUAL_MODEL_CONFIG", "CoachingServer/configs/visual-v5.json"), root)
     provider = OpenAIResponsesClient(api_key=api_key)
     service = VersionedHostedCoachingService(
         legacy=HostedCoachingService(provider=provider, configuration=configuration),
-        visual=HostedCoachingService(provider=provider, configuration=visual_configuration),
+        visual=HostedCoachingService(provider=provider, configuration=visual_configuration,
+                                     enrich_compilation=visual_enricher),
     )
     return create_application(service=service, access_token=access_token)
 

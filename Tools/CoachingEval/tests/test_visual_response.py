@@ -30,6 +30,69 @@ class VisualResponseTests(unittest.TestCase):
         self.assertEqual("This rook attacks your knight. Where could it go?",
                          VisualResponseContract.plain_text(case["turn"]))
 
+    def deliver(self, context, turn):
+        return VisualResponseContract.from_request(
+            self.fixture["requests"][context], delivery_policy="visual-interaction-v1"
+        ).parse_and_validate(json.dumps(turn))
+
+    def test_only_ordinary_discovery_help_flattens_the_source_clue(self):
+        for expects, square, label in (("findEndangeredPiece", "b8", "this rook"),
+                                       ("findSafeCapture", "b1", "your knight")):
+            with self.subTest(expects=expects):
+                runs = [{"type": "text", "text": "Look at "},
+                        {"type": "piece", "square": square, "text": label},
+                        {"type": "text", "text": ". What can it take?"}]
+                turn = dict(message=runs, actions=["hint"], visuals=[], expects=expects)
+                delivered = self.deliver("normal", turn)
+                self.assertEqual(dict(turn, message=[runs[0], {"type": "text", "text": label}, runs[2]]),
+                                 delivered)
+                self.assertEqual(turn, self.deliver("hint", turn))
+                strict = VisualResponseContract.from_request(self.fixture["requests"]["normal"])
+                self.assertEqual(delivered, strict.parse_and_validate(json.dumps(delivered)))
+                with self.assertRaises(ChessNativeResponseValidationError):
+                    strict.parse_and_validate(json.dumps(turn))
+
+    def test_interaction_policy_cannot_hide_answer_links_or_other_invalid_output(self):
+        clue = dict(type="piece", square="b8", text="the black rook")
+        turn = dict(message=[clue], actions=["hint"], visuals=[], expects="findEndangeredPiece")
+        changes = [
+            {"message": [dict(clue, square="b1")]},  # endangered answer
+            {"expects": "findSafeCapture"},  # capture answer
+            {"message": [clue, dict(clue, square="b1")]},
+            {"message": [dict(clue, square="h6")]},  # empty
+            {"message": [dict(clue, square="z8")]},
+            {"message": [dict(clue, type="square")]},
+            {"message": [dict(clue, hidden=True)]},
+            {"message": [dict(clue, text=" ")]},
+            {"message": [clue, clue]},  # even Hint permits only one source
+            {"message": [clue] * 3},
+            {"visuals": [{"type": "attack", "from": "b8", "to": "b1"}]},
+            {"visuals": [{"type": "move", "from": "b1", "to": "c7"}]},
+            {"actions": ["playMove"]},
+            {"message": [dict(clue, text="Nc3")]},
+        ]
+        for change in changes:
+            with self.subTest(change=change), self.assertRaises(ChessNativeResponseValidationError):
+                self.deliver("normal", dict(turn, **change))
+
+    def test_stage_move_keeps_draft_controls_only_with_a_different_legal_move_arrow(self):
+        arrow = {"type": "move", "from": "b1", "to": "c3"}
+        turn = dict(message=[{"type": "text", "text": "Try your knight toward the middle."}],
+                    actions=["hint"], visuals=[arrow], expects="stageMove")
+        self.assertEqual(dict(turn, expects="chooseWhetherToPlay"), self.deliver("staged", turn))
+        self.assertEqual(turn, self.deliver("normal", turn))
+        for changes in ({"expects": "judgeMoveSafety"}, {"visuals": []},
+                        {"visuals": [dict(arrow, to="a3")]},
+                        {"expects": "findEndangeredPiece", "visuals": []}):
+            with self.subTest(changes=changes):
+                unchanged = dict(turn, **changes)
+                self.assertEqual(unchanged, self.deliver("staged", unchanged))
+        for changes in ({"visuals": [dict(arrow, to="c7")]},
+                        {"expects": "findSafeCapture"},
+                        {"actions": ["other"]}):
+            with self.subTest(changes=changes), self.assertRaises(ChessNativeResponseValidationError):
+                self.deliver("staged", dict(turn, **changes))
+
     def test_duplicate_keys_and_invalid_unicode_are_rejected(self):
         contract = VisualResponseContract.from_request(self.fixture["requests"]["normal"])
         for raw in ('{"message":[],"message":[]}',

@@ -1,0 +1,8 @@
+{
+  "baseline": false,
+  "id": "astra-judgment-v2-low",
+  "modelConfigurationPath": "Tools/CoachingEval/benchmark/configs/hosted-judgment-v2.json",
+  "modelConfigurationSHA256": "91791b77abcadbe73cc9573b65d2e85a630448881d498182cece36d30632f658",
+  "pricingVersion": "openai-2026-09-06",
+  "schemaVersion": "coaching-quality-candidate.v2"
+}

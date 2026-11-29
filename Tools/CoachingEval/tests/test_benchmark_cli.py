@@ -19,6 +19,17 @@ LAUNCHER = ROOT / "scripts/run_coaching_quality_benchmark.sh"
 
 
 class BenchmarkCLITests(unittest.TestCase):
+    def test_capped_qualification_refuses_unaffordable_first_call(self):
+        config = ROOT / "Tools/CoachingEval/benchmark"
+        output = io.StringIO()
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "not-a-real-key"}), redirect_stderr(output):
+            status = cli.main(["qualify", "--judge", str(config / "configs/judge-v5.json"),
+                "--pricing", str(config / "pricing-v2.json"), "--artifact-root", str(self.root / "qualifications"),
+                "--journal", str(self.root / "ledger.jsonl"), "--max-cost", "0.000001"])
+        self.assertEqual(1, status)
+        self.assertEqual("budgetStopped", json.loads(output.getvalue())["category"])
+        self.assertFalse((self.root / "ledger.jsonl").exists())
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)

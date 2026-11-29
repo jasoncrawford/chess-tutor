@@ -1,5 +1,25 @@
 # Main Thread Handoff - 2026-06-27
 
+November 29, final coaching screen: [results, remaining limitations, and play-test instructions](../reports/2026-11-29-interaction-and-endgames.md). The grounded coach delivered 63/63 fresh replies. Blind useful counts: tactics 21/21 vs. 17/21, matched middlegames 6/6 vs. 1/6, endgames 24/24 both. Its only severe flag was a judge misreading an arrow the app relocates to the staged knight. Use `./scripts/run_hosted_coaching_dev.sh --grounded-preview` to try it; ordinary launches and the family iPad are unchanged. Play-test before more prompt tuning or deployment.
+
+November 29 middlegame transfer: [active defense vs. sound retreat](../reports/2026-11-29-active-defense.md). Grounded coach 6/6 useful vs. current 1/6 on two matched Sicilian positions; it invited the active jump and approved the retreat on the right boards in all three repetitions. Independent legal replay also exposed a misleading queen-capture warning from the current coach. $0.61 incremental; $4.36 cumulative of $5. Both middlegames have now been used. Keep the candidate frozen for broader regressions; no deployment.
+
+November 29 transfer check: [both frozen coaches scored 6/6 on the two reserved opening positions](../reports/2026-11-29-priority-transfer.md). Both saw the fork and accepted quiet development. The grounded coach more explicitly invited revision but used “draft” and “fork.” These games are no longer held out. $0.56 incremental, $3.75 of the existing $5 cap. No rollout. Next: fresh middlegames where active defense and retreat are competing plans, then broader regressions.
+
+November 29 compare-first follow-up: [read the matched results and actual coaching examples](../reports/2026-11-29-compare-first.md). Prompt only 19/21 (including a losing queen suggestion overgraded by the judge); raw Stockfish 20/21 (one wrong knight link); Stockfish with board-verified piece facts 21/21, zero severe. All three fork/quiet pairs handled correctly by the last arm. $3.19 of $5 including grading. Freeze `astra-judgment-consequences-v2-low` for transfer and broader regression tests; two transfer games remain sealed. No live change.
+
+November 29 follow-up: [the three-way decision-priority comparison](../reports/2026-11-29-priority-comparison.md) is complete. All three arms scored 17/21 useful. The revised arms avoided the baseline's severe error but both overlooked the knight fork in 3/3 attempts, even with the engine line in the prompt. $3.08 on a $5 cap; no transfer games sent, no deployment. Next: test a compare-before-explaining instruction, then a verified board-level tactical clue.
+
+November 29: the separate **decision-priority benchmark** and stronger judge are ready for an unchanged-coach baseline. On the original rook board, the retained answer still scored 5/5 for accuracy but only 3/5 for judgment; on its counterfactual it scored 5/5 for both. The judge passed 39/39 targeted checks and its general qualification. Two transfer games remain unused. $2.35 total, judge only; no production or candidate changes. See [results and rerun instructions](../reports/2026-11-29-coaching-priority.md).
+
+November 26 judgment experiment complete: a frozen 12-case eval measured the
+unchanged coach first (30/36 useful), then prompt-only (35/36), then prompt plus
+Stockfish (34/36, including two failed deliveries). Total conservative accounting
+is $9.9870640 under the user-approved $11.50 cap, with unknown reservations retained.
+See [the experiment report](../reports/2026-11-25-coaching-judgment.md) for evidence,
+judge limitations and next steps. Nothing deployed; production and issue #29 are
+unchanged. Broader regressions are needed before promoting the prompt.
+
 November 25 arrow polish: coach arrows use one continuous outlined silhouette
 and stop outside the destination ring, including its pulse. See [the arrow report](../reports/2026-11-25-coaching-arrow-polish.md).
 

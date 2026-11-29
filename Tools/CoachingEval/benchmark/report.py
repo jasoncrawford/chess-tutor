@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from Tools.CoachingEval.benchmark.configuration import validate_candidate_usage
+from Tools.CoachingEval.benchmark.corpus import PRIORITY_SCHEMA
 from Tools.CoachingEval.benchmark.grader import RUBRIC_DIMENSIONS
 from Tools.CoachingEval.benchmark.visual_metrics import VisualMetrics
 
@@ -993,7 +994,7 @@ def _run_evidence(manifest, records, configurations, issues):
     if diagnostic_subset:
         classification = "diagnosticSubset"
     elif mode == "regression":
-        classification = "regressionDevelopment"
+        classification = "priorityTransferCheck" if include_holdout and manifest.get("corpusManifestSchema") == PRIORITY_SCHEMA else "regressionDevelopment"
     elif mode == "comparison" and include_holdout:
         classification = "holdoutComparison"
     elif mode == "comparison":
@@ -1036,13 +1037,18 @@ def _run_evidence(manifest, records, configurations, issues):
 def _complete_matrix(mode, include_holdout, diagnostic_subset, records, configurations, *, regression_suite=False, corpus_schema=None):
     if diagnostic_subset or mode not in ("quick", "comparison", "regression"):
         return False
-    if regression_suite and (mode != "regression" or include_holdout):
+    if regression_suite and (mode != "regression" or (include_holdout and corpus_schema != PRIORITY_SCHEMA)):
         return False
     repetitions = 1 if mode == "quick" else 3
-    regression_count = 10 if corpus_schema == "coaching-quality-visual-regression-manifest.v1" else 8
+    regression_count = {
+        PRIORITY_SCHEMA: 7,
+        "coaching-quality-visual-regression-manifest.v1": 10,
+        "coaching-quality-judgment-regression-manifest.v1": 12,
+        "coaching-quality-judgment-regression-manifest.v2": 12,
+    }.get(corpus_schema, 8)
     expected_split_counts = {"development": regression_count if regression_suite else 56}
     if include_holdout:
-        expected_split_counts["holdout"] = 14
+        expected_split_counts["holdout"] = 2 if regression_suite and corpus_schema == PRIORITY_SCHEMA else 14
     expected_case_count = sum(expected_split_counts.values())
     expected_record_count = expected_case_count * repetitions
     configuration_ids = set(configurations)
